@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>لوحة الأدمن — جمال سولوشنز</title>
+  <title>لوحة التحكم — رمزون SMS</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
@@ -13,420 +13,574 @@
     .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); }
     .stat-card { transition: transform 0.2s, box-shadow 0.2s; }
     .stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.15); }
-    @keyframes pulse-dot {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.3; }
-    }
+    @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:.3} }
     .pulse-dot { animation: pulse-dot 2s infinite; }
+    .country-row { cursor: pointer; }
+    .country-row:hover { background: rgba(51, 65, 85, 0.4); }
+    .service-chip { transition: all 0.15s; }
+    .service-chip.unavailable { opacity: 0.55; }
+    .cb-unavailable { outline: 2px solid #ef4444 !important; outline-offset: 1px; }
+    .label-unavailable { opacity: 0.65; color: #f87171; }
+    .ramzon-nav-item {text-align:right;border-radius:.65rem;padding:.7rem .8rem;font-size:12px;font-weight:700;color:#cbd5e1;background:#0f172a;border:1px solid #334155;}
+    .ramzon-nav-item:hover,.ramzon-nav-item.active {background:#1d4ed8;color:white;border-color:#60a5fa;}
+    .ramzon-page.hidden{display:none!important;}
+    .ramzon-flag{font-size:1.3rem;vertical-align:middle}
   </style>
 </head>
 <body class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 min-h-screen text-slate-100">
 
-<!-- ══ Login Gate ═══════════════════════════════════════════════ -->
-<div id="login-gate" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 backdrop-blur-md">
-  <div class="bg-slate-800 rounded-2xl shadow-2xl p-8 w-full max-w-md border border-slate-700">
-    <div class="text-center mb-6">
-      <div class="w-16 h-16 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl mx-auto flex items-center justify-center text-3xl shadow-lg mb-3">
-        🔐
-      </div>
-      <h1 class="text-2xl font-bold">لوحة الأدمن</h1>
-      <p class="text-xs text-slate-400 mt-1">جمال سولوشنز — Virtual Numbers</p>
-    </div>
-
-    <div class="space-y-4">
-      <div>
-        <label class="text-xs font-bold text-slate-400 mb-2 block">كلمة سر الأدمن</label>
-        <input type="password" id="admin-secret-input"
-               placeholder="ADMIN_SECRET"
-               onkeypress="if(event.key==='Enter') unlockAdmin()"
-               class="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none text-sm transition-all"
-               dir="ltr">
-      </div>
-
-      <div id="login-error" class="hidden text-xs font-bold text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg p-3"></div>
-
-      <button onclick="unlockAdmin()" id="login-btn"
-              class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold py-3 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z"/>
-        </svg>
-        دخول
-      </button>
-
-      <p class="text-[10px] text-slate-500 text-center leading-relaxed">
-        كلمة السر تُحفظ في <code class="mono bg-slate-900 px-1 rounded">sessionStorage</code> فقط خلال هذه الجلسة.
-      </p>
-    </div>
-  </div>
-</div>
-
-<!-- ══ Main Panel ═══════════════════════════════════════════════ -->
-<div id="admin-panel" class="hidden">
-  <!-- Header -->
+<div id="admin-panel">
   <header class="glass border-b border-slate-700 sticky top-0 z-40">
     <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center text-lg shadow">
-          ⚙️
-        </div>
+        <img src="https://cdn.salla.sa/vPmPa/GEB4GPK4bnxUKZLj4hkjmwiqm6raDvjxEb6eaTQx.jpg" alt="شعار رمزون" class="w-10 h-10 rounded-lg object-contain bg-white p-1">
         <div>
-          <h1 class="text-sm font-bold">لوحة الأدمن</h1>
-          <p class="text-[10px] text-slate-400">جمال سولوشنز</p>
+          <h1 class="text-sm font-bold">لوحة التحكم</h1>
+          <p class="text-[10px] text-slate-400">رمزون SMS · الإدارة</p>
         </div>
       </div>
-
       <div class="flex items-center gap-2">
         <div class="hidden sm:flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-1.5">
           <span class="w-1.5 h-1.5 bg-emerald-400 rounded-full pulse-dot"></span>
           <span class="text-[10px] font-bold text-emerald-400">متصل</span>
         </div>
-        <button onclick="lockAdmin()"
-                class="text-xs font-bold text-slate-400 hover:text-red-400 border border-slate-700 hover:border-red-500/50 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
-          </svg>
-          خروج
-        </button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+  <div class="max-w-7xl mx-auto flex gap-5 px-3 md:px-4 py-5 items-start flex-col md:flex-row">
+    <aside class="w-full md:w-52 md:sticky md:top-20 bg-slate-800 border border-slate-700 rounded-2xl p-3 flex-shrink-0">
+      <nav id="ramzon-nav" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-2" aria-label="التنقل بين أقسام الإدارة">
+        <button data-page="home" class="ramzon-nav-item">🏠 الرئيسية</button>
+        <button data-page="generate" class="ramzon-nav-item">🎟️ توليد الأكواد</button>
+        <button data-page="codes" class="ramzon-nav-item">🧾 الأكواد</button>
+        <button data-page="history" class="ramzon-nav-item">🕓 السجل</button>
+        <button data-page="popular" class="ramzon-nav-item">🔥 الأكثر طلبًا</button>
+        <button data-page="pricing" class="ramzon-nav-item">🌐 الأسعار</button>
+        <button data-page="products" class="ramzon-nav-item">🛒 منتجات اطلب رقمك</button>
+        <button data-page="settings" class="ramzon-nav-item">⚙️ الإعدادات</button>
+      </nav>
+    </aside>
+    <main id="ramzon-main" class="flex-1 min-w-0 space-y-5">
+      <section id="ramzon-home" class="ramzon-page space-y-4">
+        <h2 class="text-xl font-bold">🏠 الرئيسية</h2>
+        <div id="dashboard-stats" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <p class="text-xs text-amber-200">الإحصائيات هنا بحسب حالة الكوبون، ولا تمثل عمليات دفع مؤكدة في سلة دون ربط مبيعات سلة.</p>
+      </section>
+      <section id="ramzon-products" class="ramzon-page space-y-4 hidden">
+<h2 class="text-xl font-bold">🛒 إدارة منتجات «اطلب رقمك»</h2><p class="text-xs text-slate-400">تظهر المنتجات المنشورة للعملاء في صفحة /request-number. الصورة تُحدد برابط HTTPS؛ لا يوجد رفع ملفات صور إلى الخادم في هذه النسخة.</p>
+<form id="ramzon-product-form" class="bg-slate-800 border border-slate-700 rounded-xl p-4 grid md:grid-cols-2 gap-3">
+<input id="rp-id" type="hidden"><input id="rp-title" class="text-slate-900 p-3 rounded" required maxlength="140" placeholder="عنوان المنتج">
+<input id="rp-price" type="number" step="0.01" min="0" class="text-slate-900 p-3 rounded" required placeholder="السعر بالريال">
+<input id="rp-image" class="text-slate-900 p-3 rounded" type="url" placeholder="رابط الصورة HTTPS">
+<input id="rp-url" class="text-slate-900 p-3 rounded" required type="url" placeholder="رابط المنتج في متجر سلة HTTPS">
+<textarea id="rp-description" class="text-slate-900 p-3 rounded md:col-span-2" maxlength="800" placeholder="وصف مختصر (اختياري)"></textarea>
+<label class="flex gap-2 items-center"><input id="rp-published" type="checkbox" checked> إظهار المنتج للزوار</label>
+<div class="flex gap-2"><button class="bg-emerald-600 rounded px-4 py-2 font-bold" type="submit">حفظ المنتج</button><button type="button" class="bg-slate-600 rounded px-4 py-2" onclick="ramzonClearProductForm()">جديد</button></div>
+</form><div id="ramzon-products-list" class="grid gap-3"></div></section>
 
-    <!-- ══ Owner Wallet ══════════════════════════════════════ -->
+      <section id="ramzon-history" class="ramzon-page space-y-4 hidden"><h2 class="text-xl font-bold">🕓 سجل حالات الأكواد</h2><p class="text-xs text-slate-400">سجل حالات يبدأ تسجيل التغييرات الجديدة بعد نشر التحديث؛ البيانات القديمة تُعرض بآخر حالة متاحة فقط.</p><div id="status-history" class="bg-slate-800 rounded-xl border border-slate-700 p-4 overflow-auto"></div></section>
+      <section id="ramzon-settings" class="ramzon-page space-y-3 hidden bg-slate-800 border border-slate-700 rounded-xl p-5"><h2 class="text-xl font-bold">⚙️ الإعدادات</h2><label for="exchange-factor" class="text-sm">معامل عرض الدولار بالريال</label><div class="flex gap-2 items-center"><input type="number" id="exchange-factor" min="0.01" max="100" step="0.01" value="3.95" class="bg-slate-900 text-white p-2 rounded-lg border border-slate-600 w-32"><button onclick="saveExchangeFactor()" class="bg-emerald-600 px-4 py-2 rounded-lg">حفظ</button></div><p class="text-xs text-slate-400">1 دولار = 3.95 ريال افتراضيًا. هذا معامل عرض في لوحة الإدارة، ولا يغير أسعار المورد أو قيمة الكوبون بالدولار في قاعدة البيانات.</p></section>
+      <div id="ramzon-dynamic-pages" class="space-y-5"></div>
+
+
+    <!-- ══ Wallet ══ -->
     <section>
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-lg font-bold flex items-center gap-2">
           <span class="w-1 h-5 bg-gradient-to-b from-emerald-400 to-teal-500 rounded-full"></span>
-          💰 محفظة المالك
+          💰 المحفظة
         </h2>
-        <button onclick="loadWallet(this)" class="text-xs font-bold text-blue-400 hover:text-blue-300 border border-slate-700 hover:border-blue-500/50 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-          </svg>
-          تحديث
-        </button>
+        <button onclick="loadWallet(this)" class="text-xs font-bold text-blue-400 hover:text-blue-300 border border-slate-700 hover:border-blue-500/50 px-3 py-1.5 rounded-lg transition-colors">🔄 تحديث</button>
       </div>
-
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="wallet-stats">
-        <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700 stat-card">
-          <div class="text-xs text-slate-400 mb-1">إجمالي الأرباح</div>
-          <div class="text-2xl font-bold text-emerald-400">—</div>
-        </div>
-        <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700 stat-card">
-          <div class="text-xs text-slate-400 mb-1">إجمالي الإيرادات</div>
-          <div class="text-2xl font-bold text-blue-400">—</div>
-        </div>
-        <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700 stat-card">
-          <div class="text-xs text-slate-400 mb-1">محجوز لـ 5SIM</div>
-          <div class="text-2xl font-bold text-amber-400">—</div>
-        </div>
-        <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700 stat-card">
-          <div class="text-xs text-slate-400 mb-1">رصيد 5SIM</div>
-          <div class="text-2xl font-bold text-purple-400" id="sim5-balance">—</div>
-        </div>
-      </div>
-
-      <!-- 5SIM Info -->
-      <div class="mt-3 bg-slate-800/50 rounded-xl p-3 border border-slate-700 text-xs">
-        <div class="flex items-center gap-3 flex-wrap">
-          <span class="text-slate-400">هامش الربح:</span>
-          <span id="markup-display" class="font-bold text-emerald-400">—</span>
-          <span class="text-slate-500">·</span>
-          <span class="text-slate-400">رصيد 5SIM المُجمّد:</span>
-          <span id="sim5-frozen" class="font-bold text-amber-400">—</span>
-        </div>
-      </div>
-
-      <!-- Alert for low 5SIM balance -->
-      <div id="sim5-alert" class="hidden mt-3 bg-red-500/10 border-2 border-red-500/40 rounded-xl p-4">
-        <div class="flex items-start gap-3">
-          <span class="text-2xl">⚠️</span>
-          <div class="flex-1">
-            <p class="font-bold text-red-300 text-sm">رصيد 5SIM منخفض!</p>
-            <p class="text-xs text-red-200 mt-1">يُنصح بشحن حسابك في 5SIM لتجنّب توقف الشراء.</p>
-            <a href="https://5sim.net" target="_blank" class="inline-block mt-2 text-xs bg-red-500 hover:bg-red-600 text-white font-bold px-3 py-1.5 rounded-lg">
-              فتح 5SIM ←
-            </a>
-          </div>
-        </div>
+      <div class="bg-slate-800 rounded-2xl p-6 border border-slate-700 stat-card text-center">
+        <div class="text-sm text-slate-400 mb-1">الرصيد الفعلي لدى المورد (ريال)</div>
+        <div id="total-balance" class="text-4xl font-black text-emerald-400">—</div><div id="wallet-source" class="text-xs text-slate-400 mt-2">جارٍ الاستعلام...</div>
       </div>
     </section>
 
-    <!-- ══ Generate Vouchers ═════════════════════════════════ -->
-    <section class="bg-slate-800 rounded-2xl border border-slate-700 p-5">
-      <h2 class="text-lg font-bold flex items-center gap-2 mb-4">
-        <span class="w-1 h-5 bg-gradient-to-b from-amber-400 to-orange-500 rounded-full"></span>
-        🎟️ توليد أكواد جديدة
-      </h2>
-
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-4">
-        <div>
-          <label class="text-xs font-bold text-slate-400 mb-1.5 block">العدد</label>
-          <input type="number" id="v-count" value="10" min="1" max="1000"
-                 class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
-        </div>
-        <div>
-          <label class="text-xs font-bold text-slate-400 mb-1.5 block">القيمة ($)</label>
-          <input type="number" id="v-value" value="5" min="1" step="0.5"
-                 class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
-        </div>
-        <div>
-          <label class="text-xs font-bold text-slate-400 mb-1.5 block">الصلاحية (أيام)</label>
-          <input type="number" id="v-days" value="30" min="1" max="365"
-                 class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
-        </div>
-        <div>
-          <label class="text-xs font-bold text-slate-400 mb-1.5 block">ملاحظة</label>
-          <input type="text" id="v-note" placeholder="بيع لوكيل..."
-                 class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
-        </div>
-      </div>
-
-      <div class="flex items-center gap-3 flex-wrap mb-4">
-        <div class="text-xs text-slate-400">
-          إجمالي قيمة الدفعة:
-          <span id="batch-total" class="font-bold text-amber-400">$50.00</span>
-        </div>
-        <button onclick="generateVouchers(this)"
-                class="bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-bold px-6 py-2.5 rounded-xl transition-all shadow-lg text-sm flex items-center gap-2">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-          </svg>
-          توليد الأكواد
-        </button>
-      </div>
-
-      <!-- Generated codes output -->
-      <div id="codes-output-wrap" class="hidden">
-        <div class="flex items-center justify-between mb-2">
-          <p class="text-xs font-bold text-emerald-400">✅ تم التوليد بنجاح</p>
-          <div class="flex items-center gap-2">
-            <button onclick="copyCodes()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-bold transition-colors">
-              📋 نسخ الكل
-            </button>
-            <button onclick="downloadCodes()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-bold transition-colors">
-              ⬇️ تنزيل TXT
-            </button>
-          </div>
-        </div>
-        <textarea id="codes-output" readonly rows="8"
-                  class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl mono text-xs outline-none"
-                  dir="ltr"></textarea>
-      </div>
-    </section>
-
-    <!-- ══ Vouchers Summary & List ═══════════════════════════ -->
+    <!-- ══ Generate Vouchers (Matrix Mode) ══ -->
     <section class="bg-slate-800 rounded-2xl border border-slate-700 p-5">
       <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
         <h2 class="text-lg font-bold flex items-center gap-2">
-          <span class="w-1 h-5 bg-gradient-to-b from-blue-400 to-indigo-500 rounded-full"></span>
-          📋 الأكواد
+          <span class="w-1 h-5 bg-gradient-to-b from-amber-400 to-orange-500 rounded-full"></span>
+          🎟️ توليد أكواد مرن
+        </h2>
+        <div class="flex items-center gap-2">
+          <span id="catalog-meta" class="text-[10px] text-slate-500"></span>
+          <button onclick="refreshCatalog(this)" class="text-xs font-bold text-blue-400 hover:text-blue-300 border border-slate-700 hover:border-blue-500/50 px-3 py-1.5 rounded-lg transition-colors">🔄 تحديث الكتالوج</button>
+        </div>
+      </div>
+
+      <div id="price-range-badge" class="mb-3"></div>
+
+      <!-- ═══ الخطوة 1: اختيار الدول ═══ -->
+      <div class="bg-slate-900/50 rounded-xl border border-slate-700 p-4 mb-4">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-blue-500 text-white text-xs font-bold flex items-center justify-center">1</span>
+            <h3 class="text-sm font-bold text-slate-200">اختر الدول (متعدد)</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="selectAllCountries()" class="text-[10px] bg-blue-500/20 text-blue-300 border border-blue-500/40 hover:bg-blue-500/30 px-2 py-1 rounded-lg font-bold">تحديد الكل</button>
+            <button onclick="clearAllCountries()" class="text-[10px] bg-slate-700 text-slate-300 hover:bg-slate-600 px-2 py-1 rounded-lg font-bold">مسح</button>
+          </div>
+        </div>
+
+        <div class="mb-2">
+          <input type="text" id="country-search" placeholder="🔎 ابحث عن دولة..."
+                 oninput="filterCountryPicker(this.value)"
+                 class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:border-blue-500 outline-none text-xs">
+        </div>
+
+        <div id="country-picker" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-56 overflow-y-auto p-1">
+          <p class="text-[11px] text-slate-500 text-center py-4 col-span-full">جاري التحميل...</p>
+        </div>
+
+        <div class="mt-2 text-[10px] text-slate-400">
+          المختار: <span id="selected-countries-count" class="font-bold text-blue-400">0</span> دولة
+        </div>
+      </div>
+
+      <!-- ═══ الخطوة 2: اختيار البرامج ═══ -->
+      <div class="bg-slate-900/50 rounded-xl border border-slate-700 p-4 mb-4">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-purple-500 text-white text-xs font-bold flex items-center justify-center">2</span>
+            <h3 class="text-sm font-bold text-slate-200">اختر البرامج (متعدد)</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="selectAllServices()" class="text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 px-2 py-1 rounded-lg font-bold">تحديد الكل</button>
+            <button onclick="clearAllServices()" class="text-[10px] bg-slate-700 text-slate-300 hover:bg-slate-600 px-2 py-1 rounded-lg font-bold">مسح</button>
+          </div>
+        </div>
+
+        <div class="mb-2">
+          <input type="text" id="service-search" placeholder="🔎 ابحث عن برنامج..."
+                 oninput="filterServicePicker(this.value)"
+                 class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:border-purple-500 outline-none text-xs">
+        </div>
+
+        <div id="service-picker" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-56 overflow-y-auto p-1">
+          <p class="text-[11px] text-slate-500 text-center py-4 col-span-full">اختر دولة أولاً</p>
+        </div>
+
+        <div class="mt-2 text-[10px] text-slate-400">
+          المختار: <span id="selected-services-count" class="font-bold text-purple-400">0</span> برنامج
+        </div>
+      </div>
+
+      <!-- ═══ الخطوة 3: المصفوفة ═══ -->
+      <div id="matrix-section" class="hidden bg-slate-900/50 rounded-xl border border-slate-700 p-4 mb-4">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-bold flex items-center justify-center">3</span>
+            <h3 class="text-sm font-bold text-slate-200">مصفوفة الأزواج (دولة × برنامج)</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="selectAllAvailablePairs()" class="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 px-2 py-1 rounded-lg font-bold">✅ تحديد المتوفر فقط</button>
+            <button onclick="clearAllPairs()" class="text-[10px] bg-slate-700 text-slate-300 hover:bg-slate-600 px-2 py-1 rounded-lg font-bold">مسح</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table id="matrix-table" class="w-full text-xs border-collapse">
+            <thead id="matrix-thead"></thead>
+            <tbody id="matrix-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="mt-3 text-[10px] text-slate-400 flex items-center gap-3 flex-wrap">
+          <span>الخلايا المحددة: <span id="selected-pairs-count" class="font-bold text-emerald-400">0</span></span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-emerald-500"></span> متوفر ومحدد</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-slate-600"></span> متوفر غير محدد</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-red-500"></span> غير متوفر</span>
+        </div>
+      </div>
+
+      <!-- ═══ الخطوة 4: وضع التوليد + الإعدادات ═══ -->
+      <div id="mode-section" class="hidden bg-slate-900/50 rounded-xl border border-slate-700 p-4 mb-4">
+        <div class="flex items-center gap-2 mb-3">
+          <span class="w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center">4</span>
+          <h3 class="text-sm font-bold text-slate-200">اختر وضع التوليد</h3>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+          <label class="cursor-pointer">
+            <input type="radio" name="gen-mode" value="merged" checked class="peer hidden" onchange="onModeChange()">
+            <div class="peer-checked:border-amber-500 peer-checked:bg-amber-500/10 border-2 border-slate-700 rounded-xl p-3 transition-all hover:border-slate-600">
+              <div class="flex items-center gap-2 mb-1">
+                <span class="text-lg">🔗</span>
+                <span class="text-xs font-bold text-amber-400">كود موحّد كلي</span>
+              </div>
+              <p class="text-[10px] text-slate-400">كود واحد يصلح لكل الأزواج المحددة</p>
+              <p class="text-[9px] text-slate-500 mt-1" id="merged-preview">—</p>
+            </div>
+          </label>
+
+          <label class="cursor-pointer">
+            <input type="radio" name="gen-mode" value="groups" class="peer hidden" onchange="onModeChange()">
+            <div class="peer-checked:border-purple-500 peer-checked:bg-purple-500/10 border-2 border-slate-700 rounded-xl p-3 transition-all hover:border-slate-600">
+              <div class="flex items-center gap-2 mb-1">
+                <span class="text-lg">📦</span>
+                <span class="text-xs font-bold text-purple-400">مجموعات</span>
+              </div>
+              <p class="text-[10px] text-slate-400">كل دولة → كود موحّد بكل برامجها</p>
+              <p class="text-[9px] text-slate-500 mt-1" id="groups-preview">—</p>
+            </div>
+          </label>
+
+          <label class="cursor-pointer">
+            <input type="radio" name="gen-mode" value="separate" class="peer hidden" onchange="onModeChange()">
+            <div class="peer-checked:border-blue-500 peer-checked:bg-blue-500/10 border-2 border-slate-700 rounded-xl p-3 transition-all hover:border-slate-600">
+              <div class="flex items-center gap-2 mb-1">
+                <span class="text-lg">📋</span>
+                <span class="text-xs font-bold text-blue-400">منفصل</span>
+              </div>
+              <p class="text-[10px] text-slate-400">كود منفصل لكل زوج (الوضع القديم)</p>
+              <p class="text-[9px] text-slate-500 mt-1" id="separate-preview">—</p>
+            </div>
+          </label>
+        </div>
+
+        <!-- إعدادات مشتركة -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+          <div>
+            <label class="text-xs font-bold text-slate-400 mb-1.5 block">القيمة ($) لكل كود</label>
+            <input type="number" id="v-value" value="5" min="1" step="0.5"
+                   class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
+          </div>
+          <div>
+            <label class="text-xs font-bold text-slate-400 mb-1.5 block">الصلاحية (أيام)</label>
+            <input type="number" id="v-days" value="30" min="1" max="365"
+                   class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
+          </div>
+          <div>
+            <label class="text-xs font-bold text-slate-400 mb-1.5 block">عدد الأكواد لكل وحدة</label>
+            <input type="number" id="v-count" value="1" min="1" max="1000"
+                   class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+          <div>
+            <label class="text-xs font-bold text-slate-400 mb-1.5 block">اسم الكود (اختياري)</label>
+            <input type="text" id="v-label" placeholder="مثال: دفعة وكلاء يناير"
+                   class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
+          </div>
+          <div>
+            <label class="text-xs font-bold text-slate-400 mb-1.5 block">ملاحظة (اختياري)</label>
+            <input type="text" id="v-note" placeholder="بيع لوكيل..."
+                   class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
+          </div>
+        </div>
+
+        <!-- حاسبة سعر سلة ورسوم بوابة الدفع (التقدير لكل كود/طلب) -->
+        <div class="border border-amber-500/30 rounded-xl p-4 mb-3 bg-slate-900/50 space-y-3" id="salla-pricing-panel">
+          <h3 class="text-sm font-black text-amber-300">💳 تسعير سلة ورسوم بوابة الدفع</h3>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div><label for="salla-sale-price" class="block text-xs text-slate-300 mb-1">سعر البيع في سلة (ر.س لكل كود)</label>
+              <input id="salla-sale-price" type="number" step="0.01" min="0" placeholder="مثال: 8.00" class="w-full bg-slate-950 border border-slate-600 rounded-lg px-3 py-2 text-sm" aria-describedby="salla-price-info"></div>
+            <div><label for="salla-payment-method" class="block text-xs text-slate-300 mb-1">بوابة الدفع</label>
+              <select id="salla-payment-method" class="w-full bg-slate-950 border border-slate-600 rounded-lg px-3 py-2 text-sm">
+                <option value="mada">مدى — 1% + 1 ريال</option><option value="visa">فيزا — 2.2% + 1 ريال</option><option value="apple">أبل باي — 2.2% + 1 ريال</option><option value="stc">STC Pay — 1.70% دون رسم ثابت</option>
+              </select></div>
+            <div><span class="block text-xs text-slate-300 mb-1">السعر المكافئ بالدولار</span><div id="salla-sale-usd" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-cyan-300">—</div></div>
+          </div>
+          <p id="salla-price-info" class="text-[10px] text-slate-400">الرسوم تقديرية وفق النسب التي حددتها؛ الضريبة 15% على رسوم الدفع فقط. نفترض عملية دفع مستقلة لكل كود. هذه الأرقام للمعاينة ولا تغيّر سعر المنتج في سلة أو قيمة القسيمة.</p>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+            <div class="p-2 bg-slate-950 rounded-lg border border-slate-700"><span class="text-slate-400 block text-[10px]">رسوم البوابة قبل الضريبة</span><b id="salla-fee-base">—</b></div>
+            <div class="p-2 bg-slate-950 rounded-lg border border-slate-700"><span class="text-slate-400 block text-[10px]">ضريبة الرسوم 15%</span><b id="salla-fee-vat">—</b></div>
+            <div class="p-2 bg-slate-950 rounded-lg border border-slate-700"><span class="text-slate-400 block text-[10px]">إجمالي رسوم بوابة سلة</span><b id="salla-fee-total">—</b></div>
+            <div class="p-2 bg-slate-950 rounded-lg border border-slate-700"><span class="text-slate-400 block text-[10px]">عدد الأكواد المتوقعة</span><b id="salla-code-count">—</b></div>
+          </div>
+        </div>
+
+        <!-- ملخص + تحليل مالي -->
+        <div class="bg-slate-800/50 rounded-lg p-3 mb-3">
+          <div class="text-xs text-slate-300 mb-1" id="summary-text">—</div>
+          <div id="financial-info" class="hidden mt-2 grid grid-cols-2 md:grid-cols-4 gap-2">
+            <div class="bg-slate-900/60 rounded-lg p-2 border border-slate-700">
+              <div class="text-[10px] text-slate-400">تكلفة المورد</div>
+              <div id="fivesim-cost-label" class="text-xs font-bold text-red-400">0.00 ر.س</div>
+            </div>
+            <div class="bg-slate-900/60 rounded-lg p-2 border border-slate-700">
+              <div class="text-[10px] text-slate-400">سعر البيع في سلة (الإجمالي)</div>
+              <div id="sale-price-label" class="text-xs font-bold text-amber-400">0.00 ر.س</div>
+            </div>
+            <div class="bg-slate-900/60 rounded-lg p-2 border border-slate-700">
+              <div class="text-[10px] text-slate-400">صافي الربح بعد رسوم سلة</div>
+              <div id="profit-label" class="text-xs font-bold text-emerald-400">0.00 ر.س</div>
+            </div>
+            <div class="bg-slate-900/60 rounded-lg p-2 border border-slate-700">
+              <div class="text-[10px] text-slate-400">هامش الربح</div>
+              <div id="profit-pct-label" class="text-xs font-bold text-cyan-400">0%</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="generateMatrix(this)" class="bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-bold px-6 py-2.5 rounded-xl transition-all shadow-lg text-sm flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+            </svg>
+            توليد الأكواد
+          </button>
+          <button onclick="resetMatrix()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold px-4 py-2.5 rounded-xl transition-all text-sm">إعادة تعيين</button>
+        </div>
+      </div>
+
+      <!-- مخرجات -->
+      <div id="codes-output-wrap" class="hidden">
+        <div class="flex items-center justify-between mb-2">
+          <p class="text-xs font-bold text-emerald-400">✅ الأكواد المُولّدة</p>
+          <div class="flex items-center gap-2">
+            <button onclick="copyCodes()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-bold transition-colors">📋 نسخ الكل</button>
+            <button onclick="downloadCodes()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-bold transition-colors">⬇️ تنزيل TXT</button>
+          </div>
+        </div>
+        <textarea id="codes-output" readonly rows="12" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl mono text-xs outline-none" dir="ltr"></textarea>
+      </div>
+    </section>
+
+    <!-- ══ الأكثر طلباً (Popular) ══ -->
+    <section class="bg-slate-800 rounded-2xl border border-slate-700 p-5">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <h2 class="text-lg font-bold flex items-center gap-2">
+          <span class="w-1 h-5 bg-gradient-to-b from-orange-400 to-red-500 rounded-full"></span>
+          🔥 الأكثر طلباً
         </h2>
         <div class="flex items-center gap-2 flex-wrap">
-          <select id="v-filter" onchange="loadVouchers()"
-                  class="text-xs bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 outline-none">
-            <option value="">الكل</option>
-            <option value="unused">غير مستخدمة</option>
-            <option value="used">مستخدمة</option>
-            <option value="expired">منتهية</option>
-            <option value="disabled">معطّلة</option>
-          </select>
-          <button onclick="loadVouchers(this)" class="text-xs font-bold text-blue-400 hover:text-blue-300 border border-slate-700 hover:border-blue-500/50 px-3 py-1.5 rounded-lg transition-colors">
-            🔄 تحديث
+          <button onclick="loadPopular(this)" class="text-xs font-bold text-blue-400 hover:text-blue-300 border border-slate-700 hover:border-blue-500/50 px-3 py-1.5 rounded-lg transition-colors">🔄 تحديث</button>
+          <button onclick="clearPopularConfirm()" class="text-xs font-bold text-red-400 hover:text-red-300 border border-slate-700 hover:border-red-500/50 px-3 py-1.5 rounded-lg transition-colors">🗑️ مسح الكل</button>
+        </div>
+      </div>
+
+      <div class="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 mb-3 flex items-center gap-2">
+        <span>💡</span>
+        <span class="text-[11px] text-amber-300">
+          هذه القائمة تظهر للزبائن في أعلى صفحة الشراء. أضف الزوج → اضبط الترتيب → احفظ.
+        </span>
+      </div>
+
+      <!-- إضافة زوج جديد -->
+      <div class="bg-slate-900/50 rounded-xl border border-slate-700 p-3 mb-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+          <div>
+            <label class="text-[10px] font-bold text-slate-400 mb-1 block">الدولة</label>
+            <select id="pop-country" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs outline-none focus:border-orange-500">
+              <option value="">اختر دولة...</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[10px] font-bold text-slate-400 mb-1 block">الخدمة</label>
+            <select id="pop-service" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs outline-none focus:border-orange-500" disabled>
+              <option value="">اختر خدمة...</option>
+            </select>
+          </div>
+          <button onclick="addPopularItem()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs px-4 py-2 rounded-lg transition-colors h-[36px]">
+            ➕ إضافة
           </button>
         </div>
       </div>
 
-      <!-- Summary -->
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4" id="vouchers-summary">
-        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
-          <div class="text-[10px] text-slate-400">الإجمالي</div>
-          <div class="text-lg font-bold">—</div>
+      <!-- القائمة الحالية -->
+      <div id="popular-list" class="space-y-2 mb-3">
+        <p class="text-[11px] text-slate-500 text-center py-4">جاري التحميل...</p>
+      </div>
+
+      <!-- أزرار الحفظ -->
+      <div class="flex items-center gap-2 flex-wrap pt-3 border-t border-slate-700">
+        <button onclick="savePopular(this)" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm px-5 py-2 rounded-xl transition-colors">
+          💾 حفظ التغييرات
+        </button>
+        <button onclick="loadPopular()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm px-4 py-2 rounded-xl transition-colors">
+          ↩️ تراجع
+        </button>
+        <span id="popular-dirty-badge" class="hidden bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold px-2 py-1 rounded-lg">
+          ⚠️ تغييرات غير محفوظة
+        </span>
+      </div>
+    </section>
+
+    <!-- ══ Catalog Tree (Collapsible — لعرض الأسعار) ══ -->
+    <section class="bg-slate-800 rounded-2xl border border-slate-700 p-5">
+      <details class="group">
+        <summary class="cursor-pointer flex items-center justify-between list-none">
+          <h2 class="text-lg font-bold flex items-center gap-2">
+            <span class="w-1 h-5 bg-gradient-to-b from-cyan-400 to-sky-500 rounded-full"></span>
+            📊 كتالوج الأسعار
+          </h2>
+          <span class="text-xs text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+        </summary>
+
+        <div class="mt-4">
+          <div class="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2 mb-3 flex items-center gap-2">
+            <span>💎</span>
+            <span class="text-[11px] text-amber-300 font-bold">
+              الأسعار مرئية لك فقط — الزبائن لا يرونها
+            </span>
+          </div>
+
+          <div class="mb-3">
+            <input type="text" id="catalog-search" placeholder="🔎 ابحث عن دولة أو خدمة..."
+                   oninput="filterCatalog(this.value)"
+                   class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
+          </div>
+
+          <div class="text-[11px] text-slate-400 mb-2">
+            دول: <span id="count-countries" class="font-bold text-amber-400">0</span>
+            · خدمات متاحة: <span id="count-services" class="font-bold text-emerald-400">0</span>
+          </div>
+
+          <div class="bg-slate-900/50 rounded-xl border border-slate-700 p-2 max-h-[600px] overflow-y-auto">
+            <div id="catalog-tree">
+              <p class="text-[11px] text-slate-500 text-center py-6">جاري تحميل الكتالوج...</p>
+            </div>
+          </div>
         </div>
-        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
-          <div class="text-[10px] text-slate-400">غير مستخدمة</div>
-          <div class="text-lg font-bold text-emerald-400">—</div>
-        </div>
-        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
-          <div class="text-[10px] text-slate-400">مستخدمة</div>
-          <div class="text-lg font-bold text-blue-400">—</div>
-        </div>
-        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
-          <div class="text-[10px] text-slate-400">قيمة غير مستخدمة</div>
-          <div class="text-lg font-bold text-amber-400">—</div>
+      </details>
+    </section>
+
+    <!-- ══ Vouchers List ══ -->
+    <section class="bg-slate-800 rounded-2xl border border-slate-700 p-5">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <h2 class="text-lg font-bold flex items-center gap-2">
+          <span class="w-1 h-5 bg-gradient-to-b from-blue-400 to-indigo-500 rounded-full"></span>
+          🆕 الأكواد الجديدة
+        </h2>
+        <div class="flex items-center gap-2 flex-wrap">
+          <select id="v-filter" onchange="loadVouchers()" class="text-xs bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 outline-none">
+            <option value="unused">الجديدة فقط</option>
+            <option value="unused">غير مستخدمة</option>
+            <option value="used">مستخدمة</option>
+            <option value="reserved">محجوزة مؤقتًا</option>
+            <option value="retry">محاولة جديدة</option>
+            <option value="expired">منتهية</option>
+            <option value="disabled">معطّلة</option>
+          </select>
+          <button onclick="loadVouchers(this)" class="text-xs font-bold text-blue-400 hover:text-blue-300 border border-slate-700 hover:border-blue-500/50 px-3 py-1.5 rounded-lg transition-colors">🔄 تحديث</button>
         </div>
       </div>
 
-      <!-- Table -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4" id="vouchers-summary">
+        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">الإجمالي</div><div class="text-lg font-bold">—</div></div>
+        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">غير مستخدمة</div><div class="text-lg font-bold text-emerald-400">—</div></div>
+        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">مستخدمة</div><div class="text-lg font-bold text-blue-400">—</div></div>
+        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">موحّدة</div><div class="text-lg font-bold text-amber-400">—</div></div>
+        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">قيمة غير مستخدمة</div><div class="text-lg font-bold text-amber-400">—</div></div>
+      </div>
+
       <div class="overflow-x-auto rounded-xl border border-slate-700">
         <table class="w-full text-right text-xs">
           <thead class="bg-slate-900/70 border-b border-slate-700">
             <tr class="text-slate-400 font-bold">
               <th class="px-3 py-2.5">الكود</th>
+              <th class="px-3 py-2.5">الاسم</th>
               <th class="px-3 py-2.5">القيمة</th>
+              <th class="px-3 py-2.5">الدولة/الخدمة</th>
               <th class="px-3 py-2.5">الحالة</th>
-              <th class="px-3 py-2.5">المستخدم</th>
               <th class="px-3 py-2.5">تاريخ الإنشاء</th>
+              <th class="px-3 py-2.5">نسخ</th>
               <th class="px-3 py-2.5"></th>
             </tr>
           </thead>
           <tbody id="vouchers-tbody" class="divide-y divide-slate-700/50">
-            <tr><td colspan="6" class="px-3 py-8 text-center text-slate-500">لا توجد بيانات</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- ══ Deposit Requests ══════════════════════════════════ -->
-    <section class="bg-slate-800 rounded-2xl border border-slate-700 p-5">
-      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
-        <h2 class="text-lg font-bold flex items-center gap-2">
-          <span class="w-1 h-5 bg-gradient-to-b from-purple-400 to-pink-500 rounded-full"></span>
-          💳 طلبات الإيداع
-          <span id="pending-badge" class="hidden bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
-        </h2>
-        <div class="flex items-center gap-2 flex-wrap">
-          <select id="d-filter" onchange="loadDeposits()"
-                  class="text-xs bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 outline-none">
-            <option value="">الكل</option>
-            <option value="pending" selected>قيد المراجعة</option>
-            <option value="completed">مكتملة</option>
-            <option value="rejected">مرفوضة</option>
-          </select>
-          <button onclick="loadDeposits(this)" class="text-xs font-bold text-blue-400 hover:text-blue-300 border border-slate-700 hover:border-blue-500/50 px-3 py-1.5 rounded-lg transition-colors">
-            🔄 تحديث
-          </button>
-        </div>
-      </div>
-
-      <div class="overflow-x-auto rounded-xl border border-slate-700">
-        <table class="w-full text-right text-xs">
-          <thead class="bg-slate-900/70 border-b border-slate-700">
-            <tr class="text-slate-400 font-bold">
-              <th class="px-3 py-2.5">#</th>
-              <th class="px-3 py-2.5">الزبون</th>
-              <th class="px-3 py-2.5">المبلغ</th>
-              <th class="px-3 py-2.5">الطريقة</th>
-              <th class="px-3 py-2.5">المرجع</th>
-              <th class="px-3 py-2.5">التاريخ</th>
-              <th class="px-3 py-2.5">الحالة</th>
-              <th class="px-3 py-2.5"></th>
-            </tr>
-          </thead>
-          <tbody id="deposits-tbody" class="divide-y divide-slate-700/50">
             <tr><td colspan="8" class="px-3 py-8 text-center text-slate-500">لا توجد بيانات</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <!-- Footer -->
+    <!-- ══ الأكواد المستخدمة ══ -->
+    <section class="bg-slate-800 rounded-2xl border border-slate-700 p-5">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <h2 class="text-lg font-bold flex items-center gap-2">
+          <span class="w-1 h-5 bg-gradient-to-b from-emerald-400 to-teal-500 rounded-full"></span>
+          🛍️ الأكواد المباعة / المستخدمة
+        </h2>
+        <button onclick="loadUsedVouchers(this)" class="text-xs font-bold text-blue-400 hover:text-blue-300 border border-slate-700 hover:border-blue-500/50 px-3 py-1.5 rounded-lg transition-colors">🔄 تحديث</button>
+      </div>
+
+      <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-4" id="used-summary">
+        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
+          <div class="text-[10px] text-slate-400">الأكواد المستخدمة والمحاولات</div>
+          <div class="text-lg font-bold text-emerald-400">—</div>
+        </div>
+        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
+          <div class="text-[10px] text-slate-400">قيمة الأكواد المستخدمة (ليست مبيعات سلة)</div>
+          <div class="text-lg font-bold text-amber-400">—</div>
+        </div>
+        <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
+          <div class="text-[10px] text-slate-400">آخر تحديث مسجل</div>
+          <div class="text-[11px] font-bold text-slate-300">—</div>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <input type="text" id="used-search" placeholder="🔎 ابحث بالكود أو الاسم أو الدولة..."
+               oninput="filterUsedVouchers(this.value)"
+               class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl focus:border-emerald-500 outline-none text-sm">
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-700">
+        <table class="w-full text-right text-xs">
+          <thead class="bg-slate-900/70 border-b border-slate-700">
+            <tr class="text-slate-400 font-bold">
+              <th class="px-3 py-2.5">الكود</th>
+              <th class="px-3 py-2.5">الاسم</th>
+              <th class="px-3 py-2.5">القيمة</th>
+              <th class="px-3 py-2.5">استُخدم على</th>
+              <th class="px-3 py-2.5">تاريخ الاستخدام</th>
+            </tr>
+          </thead>
+          <tbody id="used-tbody" class="divide-y divide-slate-700/50">
+            <tr><td colspan="5" class="px-3 py-8 text-center text-slate-500">لا توجد أكواد مستخدمة بعد</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <footer class="text-center text-[10px] text-slate-500 pt-4 pb-8">
-      <p>جمال سولوشنز · لوحة الأدمن · <span id="footer-version">v1.2.0</span></p>
+      <p>رمزون SMS · لوحة التحكم · <span id="footer-version">v2.5.1-open</span></p>
       <p class="mt-1">آخر تحديث: <span id="last-refresh">—</span></p>
     </footer>
-  </main>
+    </main>
+  </div>
 </div>
 
-<!-- Toast -->
 <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] bg-slate-800 border-2 rounded-2xl px-6 py-3 text-sm font-bold shadow-2xl"></div>
 
 <script>
 // ══════════════════════════════════════════════════════════════
-// Admin Secret — sessionStorage
+// ✨ حجب الدول المحظورة (دفاع مزدوج — حتى لو جاءت من كاش قديم)
 // ══════════════════════════════════════════════════════════════
-let ADMIN_SECRET = sessionStorage.getItem('admin_secret') || '';
+const BLOCKED_COUNTRIES_UI = new Set(['israel', 'il']);
 
-function unlockAdmin() {
-  const input = document.getElementById('admin-secret-input');
-  const secret = input.value.trim();
-  if (!secret) {
-    showLoginError('الرجاء إدخال كلمة السر');
-    return;
-  }
-  ADMIN_SECRET = secret;
-  sessionStorage.setItem('admin_secret', secret);
-  verifyAndShow();
+function isCountryBlockedUI(slug, code) {
+  if (!slug && !code) return false;
+  if (slug && BLOCKED_COUNTRIES_UI.has(String(slug).toLowerCase())) return true;
+  if (code && BLOCKED_COUNTRIES_UI.has(String(code).toLowerCase())) return true;
+  return false;
 }
 
-function lockAdmin() {
-  sessionStorage.removeItem('admin_secret');
-  ADMIN_SECRET = '';
-  document.getElementById('admin-panel').classList.add('hidden');
-  document.getElementById('login-gate').classList.remove('hidden');
-  document.getElementById('admin-secret-input').value = '';
-}
-
-async function verifyAndShow() {
-  const btn = document.getElementById('login-btn');
-  btn.disabled = true;
-  btn.textContent = '⏳ جاري التحقق...';
-
-  try {
-    const r = await adminFetch('/api/v1/admin/wallet');
-    if (r.status === 403) {
-      showLoginError('❌ كلمة السر غير صحيحة');
-      sessionStorage.removeItem('admin_secret');
-      ADMIN_SECRET = '';
-      btn.disabled = false;
-      btn.textContent = 'دخول';
-      return;
-    }
-    if (r.status === 503) {
-      showLoginError('⚠️ ADMIN_SECRET غير مضبوط على السيرفر');
-      btn.disabled = false;
-      btn.textContent = 'دخول';
-      return;
-    }
-    if (!r.ok) {
-      showLoginError('خطأ: HTTP ' + r.status);
-      btn.disabled = false;
-      btn.textContent = 'دخول';
-      return;
-    }
-
-    // نجح الدخول
-    document.getElementById('login-gate').classList.add('hidden');
-    document.getElementById('admin-panel').classList.remove('hidden');
-    btn.disabled = false;
-    btn.textContent = 'دخول';
-
-    // حمّل كل الأقسام
-    loadAll();
-    // تحديث تلقائي كل 30 ثانية
-    setInterval(loadAll, 30000);
-  } catch (e) {
-    showLoginError('فشل الاتصال: ' + e.message);
-    btn.disabled = false;
-    btn.textContent = 'دخول';
-  }
-}
-
-function showLoginError(msg) {
-  const el = document.getElementById('login-error');
-  el.textContent = msg;
-  el.classList.remove('hidden');
-  setTimeout(() => el.classList.add('hidden'), 5000);
+function filterBlockedCountries(countries) {
+  return (countries || []).filter(c => !isCountryBlockedUI(c.slug, c.code));
 }
 
 // ══════════════════════════════════════════════════════════════
-// fetch helper
+// Helpers
 // ══════════════════════════════════════════════════════════════
 function adminFetch(url, opts = {}) {
   return fetch(url, {
     ...opts,
     headers: {
       'Content-Type': 'application/json',
-      'X-Admin-Secret': ADMIN_SECRET,
       ...(opts.headers || {}),
     },
   });
 }
 
-// ══════════════════════════════════════════════════════════════
-// Toast
-// ══════════════════════════════════════════════════════════════
 function toast(msg, type = 'info') {
   const el = document.getElementById('toast');
   const colors = {
@@ -442,273 +596,832 @@ function toast(msg, type = 'info') {
   el._t = setTimeout(() => el.classList.add('hidden'), 4000);
 }
 
+function escapeHtml(s) {
+  if (s == null) return '';
+  return String(s)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 // ══════════════════════════════════════════════════════════════
 // Load All
 // ══════════════════════════════════════════════════════════════
 function loadAll() {
   loadWallet();
   loadVouchers();
-  loadDeposits();
-  document.getElementById('last-refresh').textContent = new Date().toLocaleTimeString('ar-EG');
+  loadUsedVouchers();
+  // لا نحمّل popular تلقائياً — قد يمسح تعديلات غير محفوظة
+  const el = document.getElementById('last-refresh');
+  if (el) el.textContent = new Date().toLocaleTimeString('ar-EG');
 }
 
 // ══════════════════════════════════════════════════════════════
-// Load Wallet
+// Wallet
 // ══════════════════════════════════════════════════════════════
 async function loadWallet(btn) {
-  if (btn) { btn.disabled = true; }
-
+  if (btn) btn.disabled = true;
+  const total = document.getElementById('total-balance');
+  const source = document.getElementById('wallet-source');
   try {
-    const r = await adminFetch('/api/v1/admin/wallet');
-    if (!r.ok) {
-      if (r.status === 403) { lockAdmin(); return; }
-      throw new Error('HTTP ' + r.status);
-    }
+    const r = await adminFetch('/api/v1/admin/sim5-profile');
     const data = await r.json();
-    const w = data.owner_wallet;
-
-    document.getElementById('wallet-stats').innerHTML = `
-      <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700 stat-card">
-        <div class="text-xs text-slate-400 mb-1">إجمالي الأرباح</div>
-        <div class="text-2xl font-bold text-emerald-400">$${w.total_profit.toFixed(2)}</div>
-      </div>
-      <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700 stat-card">
-        <div class="text-xs text-slate-400 mb-1">إجمالي الإيرادات</div>
-        <div class="text-2xl font-bold text-blue-400">$${w.total_revenue.toFixed(2)}</div>
-      </div>
-      <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700 stat-card">
-        <div class="text-xs text-slate-400 mb-1">محجوز لـ 5SIM</div>
-        <div class="text-2xl font-bold text-amber-400">$${w.reserved_for_5sim.toFixed(2)}</div>
-      </div>
-      <div class="bg-slate-800 rounded-2xl p-4 border border-slate-700 stat-card">
-        <div class="text-xs text-slate-400 mb-1">رصيد 5SIM</div>
-        <div class="text-2xl font-bold text-purple-400">${data.sim5.balance ?? '—'}</div>
-      </div>
-    `;
-
-    document.getElementById('sim5-balance').textContent = data.sim5.balance ?? '—';
-    document.getElementById('sim5-frozen').textContent = data.sim5.frozen ?? '—';
-    document.getElementById('markup-display').textContent = (data.markup_percent || 0) + '%';
-
-    // Alert if 5SIM balance low
-    const sim5Bal = parseFloat(data.sim5.balance || 0);
-    const alertEl = document.getElementById('sim5-alert');
-    if (sim5Bal < 5 && !data.sim5.error) {
-      alertEl.classList.remove('hidden');
-    } else {
-      alertEl.classList.add('hidden');
-    }
+    if (!r.ok || !data.ok || !Number.isFinite(Number(data.balance))) throw new Error(data.detail || 'تعذّر جلب الرصيد');
+    total.textContent = riyal(data.balance);
+    source.textContent = 'رصيد مباشر من حساب المورد (محول من الدولار)';
   } catch (e) {
-    console.error('loadWallet:', e);
-  } finally {
-    if (btn) btn.disabled = false;
-  }
+    total.textContent = 'غير متاح';
+    source.textContent = 'تعذّر التحديث من المورد — لن نعرض رصيدًا داخليًا بدل الحقيقي';
+    console.error('loadWallet',e);
+  } finally { if(btn) btn.disabled = false; }
 }
 
 // ══════════════════════════════════════════════════════════════
-// Load Vouchers
+// Catalog State
 // ══════════════════════════════════════════════════════════════
-async function loadVouchers(btn) {
-  if (btn) btn.disabled = true;
+let CATALOG = { countries: [], ok: false, error: null, markup_percent: 0, fetched_at: null };
+let SEARCH_FILTER = '';
 
+const MATRIX = {
+  selectedCountries: new Set(),
+  selectedServices: new Set(),
+  selectedPairs: new Set(),
+  countrySearch: '',
+  serviceSearch: '',
+};
+
+// ══════════════════════════════════════════════════════════════
+// Load Catalog
+// ══════════════════════════════════════════════════════════════
+async function loadCatalog(force = false) {
   try {
-    const statusFilter = document.getElementById('v-filter').value;
-    const url = '/api/v1/admin/vouchers' + (statusFilter ? '?status_filter=' + statusFilter : '');
+    const url = force ? '/api/v1/admin/catalog/refresh' : '/api/v1/admin/catalog';
     const r = await adminFetch(url);
-    if (!r.ok) {
-      if (r.status === 403) { lockAdmin(); return; }
-      throw new Error('HTTP ' + r.status);
-    }
-    const data = await r.json();
-    const s = data.summary;
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    CATALOG = await r.json();
 
-    document.getElementById('vouchers-summary').innerHTML = `
-      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
-        <div class="text-[10px] text-slate-400">الإجمالي</div>
-        <div class="text-lg font-bold">${s.total}</div>
-      </div>
-      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
-        <div class="text-[10px] text-slate-400">غير مستخدمة</div>
-        <div class="text-lg font-bold text-emerald-400">${s.unused}</div>
-      </div>
-      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
-        <div class="text-[10px] text-slate-400">مستخدمة</div>
-        <div class="text-lg font-bold text-blue-400">${s.used}</div>
-      </div>
-      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
-        <div class="text-[10px] text-slate-400">قيمة غير مستخدمة</div>
-        <div class="text-lg font-bold text-amber-400">$${s.total_value_unused.toFixed(2)}</div>
-      </div>
-    `;
-
-    const tbody = document.getElementById('vouchers-tbody');
-    if (!data.vouchers.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-8 text-center text-slate-500">لا توجد أكواد</td></tr>';
-      return;
+    // ✨ طبقة حماية إضافية: إزالة الدول المحظورة مهما كان مصدرها
+    if (CATALOG.ok && Array.isArray(CATALOG.countries)) {
+      CATALOG.countries = filterBlockedCountries(CATALOG.countries);
     }
 
-    // اعرض أحدث 100 كود
-    const rows = data.vouchers.slice(-100).reverse().map(v => {
-      const statusBadge = {
-        unused: '<span class="bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full text-[10px] font-bold">غير مستخدم</span>',
-        used: '<span class="bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded-full text-[10px] font-bold">مستخدم</span>',
-        expired: '<span class="bg-slate-500/20 text-slate-400 px-2 py-0.5 rounded-full text-[10px] font-bold">منتهي</span>',
-        disabled: '<span class="bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full text-[10px] font-bold">معطّل</span>',
-      }[v.status] || v.status;
-
-      const date = new Date(v.created_at).toLocaleDateString('ar-EG');
-
-      return `
-        <tr class="hover:bg-slate-700/30 transition-colors">
-          <td class="px-3 py-2"><code class="mono text-[11px] bg-slate-900 px-2 py-0.5 rounded">${v.code}</code></td>
-          <td class="px-3 py-2 font-bold text-amber-400">$${v.value.toFixed(2)}</td>
-          <td class="px-3 py-2">${statusBadge}</td>
-          <td class="px-3 py-2 text-slate-400">${v.used_by || '—'}</td>
-          <td class="px-3 py-2 text-slate-500 text-[10px]">${date}</td>
-          <td class="px-3 py-2">
-            ${v.status === 'unused' ? `
-              <button onclick="disableVoucher(${v.id})" class="text-[10px] font-bold text-red-400 hover:text-red-300 border border-red-500/30 hover:border-red-500 px-2 py-1 rounded-lg transition-colors">
-                تعطيل
-              </button>
-            ` : ''}
-          </td>
-        </tr>
-      `;
-    }).join('');
-    tbody.innerHTML = rows;
-  } catch (e) {
-    console.error('loadVouchers:', e);
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-
-// ══════════════════════════════════════════════════════════════
-// Load Deposits
-// ══════════════════════════════════════════════════════════════
-async function loadDeposits(btn) {
-  if (btn) btn.disabled = true;
-
-  try {
-    const statusFilter = document.getElementById('d-filter').value;
-    const url = '/api/v1/admin/deposits' + (statusFilter ? '?status_filter=' + statusFilter : '');
-    const r = await adminFetch(url);
-    if (!r.ok) {
-      if (r.status === 403) { lockAdmin(); return; }
-      throw new Error('HTTP ' + r.status);
-    }
-    const data = await r.json();
-
-    // Badge
-    const badge = document.getElementById('pending-badge');
-    if (data.summary.pending > 0) {
-      badge.textContent = data.summary.pending;
-      badge.classList.remove('hidden');
-    } else {
-      badge.classList.add('hidden');
-    }
-
-    const tbody = document.getElementById('deposits-tbody');
-    if (!data.deposits.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="px-3 py-8 text-center text-slate-500">لا توجد طلبات</td></tr>';
-      return;
-    }
-
-    const rows = data.deposits.map(d => {
-      const statusBadge = {
-        pending: '<span class="bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full text-[10px] font-bold">قيد المراجعة</span>',
-        completed: '<span class="bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full text-[10px] font-bold">مكتمل</span>',
-        rejected: '<span class="bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full text-[10px] font-bold">مرفوض</span>',
-      }[d.status] || d.status;
-
-      const actions = d.status === 'pending' ? `
-        <div class="flex items-center gap-1.5">
-          <button onclick="approveDeposit(${d.id})" class="text-[10px] font-bold bg-emerald-500 hover:bg-emerald-600 text-white px-2 py-1 rounded-lg transition-colors">
-            ✓ موافقة
-          </button>
-          <button onclick="rejectDeposit(${d.id})" class="text-[10px] font-bold bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded-lg transition-colors">
-            ✗ رفض
-          </button>
+    if (!CATALOG.ok) {
+      document.getElementById('catalog-tree').innerHTML = `
+        <div class="text-center py-6">
+          <p class="text-red-400 text-sm font-bold mb-2">⚠️ ${escapeHtml(CATALOG.error || 'فشل تحميل الكتالوج')}</p>
+          <p class="text-[11px] text-slate-500">تأكد من ضبط SIM5_API_KEY</p>
         </div>
-      ` : '';
-
-      return `
-        <tr class="hover:bg-slate-700/30 transition-colors">
-          <td class="px-3 py-2 text-slate-500">#${d.id}</td>
-          <td class="px-3 py-2">
-            <div class="font-bold text-[11px]">${d.customer_name || '—'}</div>
-            <div class="text-[10px] text-slate-500 mono" dir="ltr">${d.customer_email || '—'}</div>
-          </td>
-          <td class="px-3 py-2 font-bold text-emerald-400">$${d.amount.toFixed(2)}</td>
-          <td class="px-3 py-2 text-[10px]">
-            <span class="bg-slate-700 px-2 py-0.5 rounded">${d.method}</span>
-          </td>
-          <td class="px-3 py-2">
-            <code class="mono text-[10px] bg-slate-900 px-1.5 py-0.5 rounded block max-w-[150px] truncate" title="${d.reference}" dir="ltr">
-              ${d.reference}
-            </code>
-          </td>
-          <td class="px-3 py-2 text-slate-500 text-[10px]">${d.date}</td>
-          <td class="px-3 py-2">${statusBadge}</td>
-          <td class="px-3 py-2">${actions}</td>
-        </tr>
       `;
-    }).join('');
-    tbody.innerHTML = rows;
+      document.getElementById('catalog-meta').textContent = '';
+      toast('⚠️ ' + (CATALOG.error || 'فشل تحميل الكتالوج'), 'warning');
+      return;
+    }
+
+    renderTree();
+    updateMeta();
+    renderCountryPicker();
+    renderServicePicker();
+    renderMatrix();
+    updateModePreviews();
+    if (typeof renderPopularCountryPicker === 'function') {
+      renderPopularCountryPicker();
+    }
+    if (typeof renderPopularList === 'function') {
+      renderPopularList();
+    }
+    if (force) toast('✅ تم تحديث الكتالوج', 'success');
   } catch (e) {
-    console.error('loadDeposits:', e);
+    console.error('loadCatalog:', e);
+    document.getElementById('catalog-tree').innerHTML =
+      '<p class="text-red-400 text-center py-6">فشل تحميل الكتالوج</p>';
+  }
+}
+
+async function refreshCatalog(btn) {
+  if (btn) btn.disabled = true;
+  if (btn) btn.textContent = '⏳ جارٍ التحديث...';
+  try {
+    await loadCatalog(true);
   } finally {
-    if (btn) btn.disabled = false;
+    if (btn) { btn.disabled = false; btn.textContent = '🔄 تحديث الكتالوج'; }
   }
 }
 
 // ══════════════════════════════════════════════════════════════
-// Generate Vouchers
+// Catalog Tree (للأسعار)
 // ══════════════════════════════════════════════════════════════
-async function generateVouchers(btn) {
-  const count = parseInt(document.getElementById('v-count').value, 10);
+function updateMeta() {
+  const meta = document.getElementById('catalog-meta');
+  if (!CATALOG.fetched_at) { meta.textContent = ''; return; }
+  const d = new Date(CATALOG.fetched_at);
+
+  const totalCountries = CATALOG.countries.length;
+  const totalServices = CATALOG.countries.reduce((sum, c) => sum + (c.services_count || 0), 0);
+
+  const allPrices = [];
+  CATALOG.countries.forEach(c => {
+    (c.services || []).forEach(s => {
+      if (s.available && s.cost != null) allPrices.push(s.cost);
+    });
+  });
+  const minPrice = allPrices.length ? Math.min(...allPrices) : 0;
+  const maxPrice = allPrices.length ? Math.max(...allPrices) : 0;
+
+  meta.innerHTML = `
+    آخر تحديث: ${d.toLocaleTimeString('ar-EG')}
+    ${allPrices.length ? `<span class="text-amber-400"> · نطاق: ${riyal(minPrice)} – ${riyal(maxPrice)}</span>` : ''}
+  `;
+
+  document.getElementById('count-countries').textContent = totalCountries;
+  document.getElementById('count-services').textContent = totalServices;
+
+  const priceRangeBadge = document.getElementById('price-range-badge');
+  if (priceRangeBadge && allPrices.length) {
+    priceRangeBadge.innerHTML = `
+      <span class="inline-flex items-center gap-1 bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-bold px-3 py-1.5 rounded-lg">
+        💰 نطاق الأسعار: ${riyal(minPrice)} – ${riyal(maxPrice)} · ${allPrices.length} خدمة متاحة
+      </span>
+    `;
+  }
+}
+
+function filterCatalog(q) {
+  SEARCH_FILTER = (q || '').toLowerCase().trim();
+  renderTree();
+}
+
+function renderTree() {
+  const tree = document.getElementById('catalog-tree');
+  const countries = CATALOG.countries || [];
+  if (!countries.length) {
+    tree.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-6">لا توجد دول</p>';
+    return;
+  }
+
+  const q = SEARCH_FILTER;
+  let html = '';
+  let shown = 0;
+
+  countries.forEach(c => {
+    const countryMatch = !q || c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q) || (c.code || '').toLowerCase().includes(q);
+    const matchingServices = q
+      ? c.services.filter(s => s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q))
+      : c.services;
+
+    if (!countryMatch && matchingServices.length === 0) return;
+    shown++;
+
+    const services = countryMatch ? c.services : matchingServices;
+    const availCount = services.filter(s => s.available).length;
+
+    const availableWithPrice = services.filter(s => s.available && s.cost != null);
+    let minPrice = null;
+    let avgPrice = null;
+    let totalProfit = 0;
+    let profitCount = 0;
+
+    if (availableWithPrice.length) {
+      minPrice = Math.min(...availableWithPrice.map(s => s.cost));
+      const sum = availableWithPrice.reduce((acc, s) => acc + s.cost, 0);
+      avgPrice = sum / availableWithPrice.length;
+
+      availableWithPrice.forEach(s => {
+        if (s.fivesim_cost != null) {
+          totalProfit += (s.cost - s.fivesim_cost);
+          profitCount++;
+        }
+      });
+    }
+    const avgProfit = profitCount ? totalProfit / profitCount : null;
+
+    const priceLine = minPrice != null
+      ? `<div class="text-[10px] text-amber-400 font-bold mt-0.5">
+           من <span class="text-amber-300">${riyal(minPrice)}</span>
+           <span class="text-slate-500 font-normal">· متوسط ${riyal(avgPrice)}</span>
+           ${avgProfit != null ? `<span class="text-emerald-500">· +${riyal(avgProfit)}</span>` : ''}
+         </div>`
+      : `<div class="text-[10px] text-red-400 mt-0.5">لا أسعار متاحة</div>`;
+
+    html += `
+      <div class="mb-1 border border-slate-700/50 rounded-lg overflow-hidden" data-country="${escapeHtml(c.slug)}">
+        <div class="country-row flex items-center justify-between px-3 py-2 bg-slate-800/60"
+             onclick="toggleCountryTree('${escapeHtml(c.slug)}')">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="text-base">${c.flag || '🏳️'}</span>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold text-[12px]">${escapeHtml(c.name)}</span>
+                <span class="mono text-[10px] text-slate-500">${escapeHtml(c.code || '')}</span>
+              </div>
+              ${priceLine}
+            </div>
+          </div>
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <span class="text-[10px] text-emerald-400 font-bold">${availCount}</span>
+            <span class="text-[10px] text-slate-500">/ ${services.length}</span>
+            <svg class="w-3.5 h-3.5 text-slate-400 country-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+            </svg>
+          </div>
+        </div>
+        <div class="country-services hidden bg-slate-900/40 p-2 space-y-1" data-services="${escapeHtml(c.slug)}">
+          ${services.map(s => renderServiceRow(c, s)).join('')}
+        </div>
+      </div>
+    `;
+  });
+
+  if (shown === 0) {
+    html = '<p class="text-[11px] text-slate-500 text-center py-6">لا نتائج مطابقة للبحث</p>';
+  }
+  tree.innerHTML = html;
+}
+
+function renderServiceRow(c, s) {
+  const salePrice = s.cost != null ? Number(s.cost) : null;
+  const fivesimPrice = s.fivesim_cost != null ? Number(s.fivesim_cost) : null;
+  const profit = (salePrice != null && fivesimPrice != null)
+    ? (salePrice - fivesimPrice)
+    : null;
+
+  const labelClass = s.available ? '' : 'label-unavailable';
+
+  let priceHtml = '';
+  if (s.available && salePrice != null) {
+    priceHtml = `
+      <div class="text-left leading-tight">
+        <div class="text-[12px] font-black text-emerald-400">${riyal(salePrice)}</div>
+        <div class="text-[9px] text-slate-500">
+          تكلفة المورد: ${fivesimPrice != null ? riyal(fivesimPrice) : '?'}
+          ${profit != null ? `<span class="text-amber-400"> (+${riyal(profit)})</span>` : ''}
+        </div>
+      </div>
+    `;
+  } else {
+    priceHtml = `<span class="text-[10px] text-red-400">غير متوفر</span>`;
+  }
+
+  return `
+    <div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-md ${s.available ? '' : 'opacity-55'}">
+      <div class="flex items-center gap-2 min-w-0 flex-1">
+        <span class="text-sm">${s.icon || '📱'}</span>
+        <span class="text-[11px] font-bold truncate ${labelClass}">${escapeHtml(s.name)}</span>
+      </div>
+      <div class="flex items-center gap-3 text-[10px]">
+        ${s.available
+          ? `<span class="text-emerald-400 font-bold whitespace-nowrap">${s.count} متاح</span>`
+          : `<span class="text-red-400 whitespace-nowrap">—</span>`}
+        ${priceHtml}
+      </div>
+    </div>
+  `;
+}
+
+function toggleCountryTree(slug) {
+  const box = document.querySelector(`[data-services="${CSS.escape(slug)}"]`);
+  const chevron = document.querySelector(`[data-country="${CSS.escape(slug)}"] .country-chevron`);
+  if (!box) return;
+  const isHidden = box.classList.contains('hidden');
+  box.classList.toggle('hidden', !isHidden);
+  if (chevron) chevron.style.transform = isHidden ? 'rotate(180deg)' : '';
+}
+
+// ══════════════════════════════════════════════════════════════
+// Country Picker (Multi-select)
+// ══════════════════════════════════════════════════════════════
+function renderCountryPicker() {
+  const el = document.getElementById('country-picker');
+  if (!el) return;
+  const q = MATRIX.countrySearch.toLowerCase();
+  const countries = (CATALOG.countries || []).filter(c =>
+    !q || c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q) || (c.code || '').toLowerCase().includes(q)
+  );
+
+  if (!countries.length) {
+    el.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-4 col-span-full">لا نتائج</p>';
+    document.getElementById('selected-countries-count').textContent = MATRIX.selectedCountries.size;
+    return;
+  }
+
+  el.innerHTML = countries.map(c => {
+    const sel = MATRIX.selectedCountries.has(c.slug);
+    return `
+      <button type="button" onclick="toggleCountryPick('${escapeHtml(c.slug)}')"
+              class="flex items-center gap-1.5 p-2 rounded-lg border-2 text-right transition-all
+                     ${sel ? 'border-blue-500 bg-blue-500/10' : 'border-slate-700 hover:border-slate-500 bg-slate-900/30'}">
+        <span class="text-sm">${c.flag || '🏳️'}</span>
+        <span class="text-[11px] font-bold truncate flex-1">${escapeHtml(c.name)}</span>
+        ${sel ? '<span class="text-emerald-400 text-xs">✓</span>' : ''}
+      </button>
+    `;
+  }).join('');
+
+  document.getElementById('selected-countries-count').textContent = MATRIX.selectedCountries.size;
+}
+
+function toggleCountryPick(slug) {
+  if (MATRIX.selectedCountries.has(slug)) {
+    MATRIX.selectedCountries.delete(slug);
+  } else {
+    MATRIX.selectedCountries.add(slug);
+  }
+  Array.from(MATRIX.selectedPairs).forEach(k => {
+    if (k.startsWith(slug + ':')) MATRIX.selectedPairs.delete(k);
+  });
+  renderCountryPicker();
+  renderServicePicker();
+  renderMatrix();
+}
+
+function selectAllCountries() {
+  const q = MATRIX.countrySearch.toLowerCase();
+  (CATALOG.countries || []).forEach(c => {
+    if (!q || c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q)) {
+      MATRIX.selectedCountries.add(c.slug);
+    }
+  });
+  renderCountryPicker();
+  renderServicePicker();
+  renderMatrix();
+}
+
+function clearAllCountries() {
+  MATRIX.selectedCountries.clear();
+  MATRIX.selectedPairs.clear();
+  renderCountryPicker();
+  renderServicePicker();
+  renderMatrix();
+}
+
+function filterCountryPicker(q) {
+  MATRIX.countrySearch = q || '';
+  renderCountryPicker();
+}
+
+// ══════════════════════════════════════════════════════════════
+// Service Picker (Multi-select)
+// ══════════════════════════════════════════════════════════════
+function renderServicePicker() {
+  const el = document.getElementById('service-picker');
+  if (!el) return;
+
+  if (!MATRIX.selectedCountries.size) {
+    el.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-4 col-span-full">اختر دولة أولاً</p>';
+    document.getElementById('selected-services-count').textContent = '0';
+    return;
+  }
+
+  const servicesMap = new Map();
+  MATRIX.selectedCountries.forEach(slug => {
+    const country = CATALOG.countries.find(c => c.slug === slug);
+    if (!country) return;
+    (country.services || []).forEach(s => {
+      if (!servicesMap.has(s.id)) {
+        servicesMap.set(s.id, {
+          id: s.id,
+          name: s.name,
+          icon: s.icon || '📱',
+          availableIn: new Set(),
+          totalCount: 0,
+        });
+      }
+      const m = servicesMap.get(s.id);
+      if (s.available) {
+        m.availableIn.add(slug);
+        m.totalCount += (s.count || 0);
+      }
+    });
+  });
+
+  const q = MATRIX.serviceSearch.toLowerCase();
+  const services = Array.from(servicesMap.values()).filter(s =>
+    !q || s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)
+  );
+
+  services.sort((a, b) => b.totalCount - a.totalCount);
+
+  if (!services.length) {
+    el.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-4 col-span-full">لا نتائج</p>';
+    document.getElementById('selected-services-count').textContent = '0';
+    return;
+  }
+
+  el.innerHTML = services.map(s => {
+    const sel = MATRIX.selectedServices.has(s.id);
+    const availCount = s.availableIn.size;
+    return `
+      <button type="button" onclick="toggleServicePick('${escapeHtml(s.id)}')"
+              class="flex items-center gap-1.5 p-2 rounded-lg border-2 text-right transition-all
+                     ${sel ? 'border-purple-500 bg-purple-500/10' : 'border-slate-700 hover:border-slate-500 bg-slate-900/30'}">
+        <span class="text-sm">${s.icon}</span>
+        <div class="flex-1 min-w-0">
+          <div class="text-[11px] font-bold truncate">${escapeHtml(s.name)}</div>
+          <div class="text-[9px] text-slate-500">${availCount}/${MATRIX.selectedCountries.size} دولة</div>
+        </div>
+        ${sel ? '<span class="text-emerald-400 text-xs">✓</span>' : ''}
+      </button>
+    `;
+  }).join('');
+
+  document.getElementById('selected-services-count').textContent = MATRIX.selectedServices.size;
+}
+
+function toggleServicePick(id) {
+  if (MATRIX.selectedServices.has(id)) {
+    MATRIX.selectedServices.delete(id);
+  } else {
+    MATRIX.selectedServices.add(id);
+  }
+  Array.from(MATRIX.selectedPairs).forEach(k => {
+    if (k.endsWith(':' + id)) MATRIX.selectedPairs.delete(k);
+  });
+  renderServicePicker();
+  renderMatrix();
+}
+
+function selectAllServices() {
+  const q = MATRIX.serviceSearch.toLowerCase();
+  const servicesSet = new Set();
+  MATRIX.selectedCountries.forEach(slug => {
+    const country = CATALOG.countries.find(c => c.slug === slug);
+    if (!country) return;
+    (country.services || []).forEach(s => {
+      if (!q || s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)) {
+        servicesSet.add(s.id);
+      }
+    });
+  });
+  servicesSet.forEach(id => MATRIX.selectedServices.add(id));
+  renderServicePicker();
+  renderMatrix();
+}
+
+function clearAllServices() {
+  MATRIX.selectedServices.clear();
+  MATRIX.selectedPairs.clear();
+  renderServicePicker();
+  renderMatrix();
+}
+
+function filterServicePicker(q) {
+  MATRIX.serviceSearch = q || '';
+  renderServicePicker();
+}
+
+// ══════════════════════════════════════════════════════════════
+// Matrix
+// ══════════════════════════════════════════════════════════════
+function renderMatrix() {
+  const section = document.getElementById('matrix-section');
+  const modeSection = document.getElementById('mode-section');
+  const thead = document.getElementById('matrix-thead');
+  const tbody = document.getElementById('matrix-tbody');
+
+  if (!MATRIX.selectedCountries.size || !MATRIX.selectedServices.size) {
+    section.classList.add('hidden');
+    modeSection.classList.add('hidden');
+    return;
+  }
+
+  section.classList.remove('hidden');
+  modeSection.classList.remove('hidden');
+
+  const countries = Array.from(MATRIX.selectedCountries)
+    .map(slug => CATALOG.countries.find(c => c.slug === slug))
+    .filter(Boolean);
+  const services = Array.from(MATRIX.selectedServices).sort();
+
+  thead.innerHTML = `
+    <tr class="bg-slate-800 border-b border-slate-700">
+      <th class="px-2 py-2 text-right text-[10px] font-bold text-slate-400 sticky right-0 bg-slate-800 z-10">البرنامج ↓ / الدولة →</th>
+      ${countries.map(c => `
+        <th class="px-2 py-2 text-center text-[10px] font-bold text-slate-300 min-w-[90px]">
+          <div class="text-base">${c.flag || '🏳️'}</div>
+          <div class="truncate">${escapeHtml(c.name)}</div>
+        </th>
+      `).join('')}
+    </tr>
+  `;
+
+  tbody.innerHTML = services.map(sid => {
+    const serviceMeta = findServiceMeta(sid);
+    return `
+      <tr class="border-b border-slate-700/50 hover:bg-slate-800/30">
+        <td class="px-2 py-1.5 text-[11px] font-bold text-slate-300 sticky right-0 bg-slate-900/95 z-10">
+          <div class="flex items-center gap-1">
+            <span>${serviceMeta?.icon || '📱'}</span>
+            <span class="truncate">${escapeHtml(serviceMeta?.name || sid)}</span>
+          </div>
+        </td>
+        ${countries.map(c => {
+          const service = (c.services || []).find(s => s.id === sid);
+          const available = service?.available;
+          const count = service?.count || 0;
+          const price = service?.cost;
+          const key = `${c.slug}:${sid}`;
+          const selected = MATRIX.selectedPairs.has(key);
+
+          if (!available) {
+            return `<td class="px-1 py-1 text-center">
+              <div class="bg-slate-800/50 border border-slate-700 rounded-lg p-1.5 text-red-400 text-[9px]">
+                ✗ غير متوفر
+              </div>
+            </td>`;
+          }
+
+          return `<td class="px-1 py-1 text-center">
+            <button type="button" onclick="togglePairPick('${escapeHtml(key)}')"
+                    class="w-full rounded-lg p-1.5 border-2 transition-all text-[10px]
+                           ${selected
+                             ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                             : 'border-slate-700 bg-slate-800/50 text-slate-400 hover:border-slate-500'}">
+              <div class="font-bold">${selected ? '✓' : count}</div>
+              ${price != null ? `<div class="text-[9px] ${selected ? 'text-emerald-400' : 'text-amber-400'}">${riyal(Number(price))}</div>` : ''}
+            </button>
+          </td>`;
+        }).join('')}
+      </tr>
+    `;
+  }).join('');
+
+  document.getElementById('selected-pairs-count').textContent = MATRIX.selectedPairs.size;
+  updateModePreviews();
+}
+
+function findServiceMeta(sid) {
+  for (const c of (CATALOG.countries || [])) {
+    const s = (c.services || []).find(x => x.id === sid);
+    if (s) return { id: s.id, name: s.name, icon: s.icon };
+  }
+  return null;
+}
+
+function togglePairPick(key) {
+  if (MATRIX.selectedPairs.has(key)) {
+    MATRIX.selectedPairs.delete(key);
+  } else {
+    MATRIX.selectedPairs.add(key);
+  }
+  renderMatrix();
+}
+
+function selectAllAvailablePairs() {
+  MATRIX.selectedCountries.forEach(slug => {
+    const country = CATALOG.countries.find(c => c.slug === slug);
+    if (!country) return;
+    MATRIX.selectedServices.forEach(sid => {
+      const service = (country.services || []).find(s => s.id === sid);
+      if (service?.available) {
+        MATRIX.selectedPairs.add(`${slug}:${sid}`);
+      }
+    });
+  });
+  renderMatrix();
+}
+
+function clearAllPairs() {
+  MATRIX.selectedPairs.clear();
+  renderMatrix();
+}
+
+// ══════════════════════════════════════════════════════════════
+// Mode previews + generation
+// ══════════════════════════════════════════════════════════════
+function onModeChange() {
+  updateModePreviews();
+  updateFinancialInfo();
+}
+
+function updateModePreviews() {
+  const pairs = Array.from(MATRIX.selectedPairs);
+  const count = parseInt(document.getElementById('v-count')?.value, 10) || 1;
+
+  const mergedEl = document.getElementById('merged-preview');
+  const groupsEl = document.getElementById('groups-preview');
+  const separateEl = document.getElementById('separate-preview');
+
+  if (mergedEl) mergedEl.textContent = `${count} كود × ${pairs.length} زوج`;
+
+  const groups = new Map();
+  pairs.forEach(key => {
+    const [c, s] = key.split(':');
+    if (!groups.has(c)) groups.set(c, []);
+    groups.get(c).push(s);
+  });
+  if (groupsEl) groupsEl.textContent = `${groups.size} كود × ${count} = ${groups.size * count} كود`;
+
+  if (separateEl) separateEl.textContent = `${pairs.length} كود × ${count} = ${pairs.length * count} كود`;
+
+  const mode = document.querySelector('input[name="gen-mode"]:checked')?.value || 'merged';
+  const summaryEl = document.getElementById('summary-text');
+  if (summaryEl) {
+    let desc = '';
+    if (mode === 'merged') {
+      desc = `🔗 كود واحد يصلح لـ <b>${pairs.length}</b> زوج × <b>${count}</b> = <b>${count}</b> كود`;
+    } else if (mode === 'groups') {
+      desc = `📦 <b>${groups.size}</b> مجموعة × <b>${count}</b> = <b>${groups.size * count}</b> كود`;
+    } else {
+      desc = `📋 <b>${pairs.length}</b> زوج × <b>${count}</b> = <b>${pairs.length * count}</b> كود`;
+    }
+    summaryEl.innerHTML = desc;
+  }
+
+  updateFinancialInfo();
+}
+
+function updateFinancialInfo() {
+  const financialEl = document.getElementById('financial-info');
+  if (!financialEl) return;
+  const pairs = Array.from(MATRIX.selectedPairs);
+  const panel = document.getElementById('salla-pricing-panel');
+  if (!pairs.length || !CATALOG?.countries) {
+    financialEl.classList.add('hidden');
+    if (panel) panel.querySelectorAll('[id^="salla-fee-"]').forEach(el => el.textContent = '—');
+    return;
+  }
+  const count = Math.max(1, parseInt(document.getElementById('v-count')?.value, 10) || 1);
+  const mode = document.querySelector('input[name="gen-mode"]:checked')?.value || 'merged';
+  // أرقام المورد بالدولار، وكل كود يسمح بشراء رقم واحد.
+  const catalogPair = key => {
+    const [countryId, serviceId] = key.split(':');
+    const country = CATALOG.countries.find(x => x.slug === countryId);
+    return country?.services?.find(x => x.id === serviceId);
+  };
+  let unitCosts = [];
+  if (mode === 'merged') {
+    const maxCost = Math.max(0, ...pairs.map(k => Number(catalogPair(k)?.fivesim_cost || 0)));
+    unitCosts = Array(count).fill(maxCost);
+  } else if (mode === 'groups') {
+    const grouped = new Map();
+    pairs.forEach(key => {const c=key.split(':')[0];if(!grouped.has(c)) grouped.set(c,[]);grouped.get(c).push(key);});
+    for(const keys of grouped.values()) {
+      const maxCost = Math.max(0,...keys.map(k=>Number(catalogPair(k)?.fivesim_cost || 0)));
+      unitCosts.push(...Array(count).fill(maxCost));
+    }
+  } else {
+    pairs.forEach(key => unitCosts.push(...Array(count).fill(Number(catalogPair(key)?.fivesim_cost || 0))));
+  }
+  const qty = unitCosts.length;
+  const fx = Number(EXCHANGE_FACTOR) > 0 ? Number(EXCHANGE_FACTOR) : 3.95;
+  const totalCostSAR = unitCosts.reduce((sum,v)=>sum+v,0)*fx;
+  const saleInput = document.getElementById('salla-sale-price');
+  const rateLabel = document.getElementById('salla-sale-usd');
+  const singleSale = Math.max(0,Number(saleInput?.value)||0);
+  const method = document.getElementById('salla-payment-method')?.value || 'mada';
+  const rules = {mada:[0.01,1],visa:[0.022,1],apple:[0.022,1],stc:[0.017,0]};
+  const [percentage,fixed]=rules[method]||rules.mada;
+  // رسوم مستقلة لكل كود باعتباره عملية دفع واحدة. لا تُحسب رسوم على توليد أكواد غير مباعة فعليًا.
+  const feeBase = singleSale * percentage + (singleSale > 0 ? fixed : 0);
+  const feeVat = feeBase * 0.15;
+  const feeTotal = feeBase + feeVat;
+  const totalSaleSAR = qty*singleSale;
+  const netProfit = totalSaleSAR-totalCostSAR-qty*feeTotal;
+  const margin = totalSaleSAR > 0 ? 100*netProfit/totalSaleSAR : 0;
+  const sar=v => Number(v).toLocaleString('ar-SA',{minimumFractionDigits:2,maximumFractionDigits:2})+' ر.س';
+  financialEl.classList.remove('hidden');
+  document.getElementById('fivesim-cost-label').textContent=sar(totalCostSAR);
+  document.getElementById('sale-price-label').textContent=sar(totalSaleSAR);
+  document.getElementById('profit-label').textContent=sar(netProfit);
+  document.getElementById('profit-label').className='text-xs font-bold '+(netProfit>=0?'text-emerald-400':'text-red-400');
+  document.getElementById('profit-pct-label').textContent=margin.toFixed(1)+'%';
+  if(rateLabel) rateLabel.textContent=(singleSale/fx).toFixed(2)+' $ (1$ = '+fx.toFixed(2)+' ر.س)';
+  document.getElementById('salla-fee-base').textContent=sar(feeBase);
+  document.getElementById('salla-fee-vat').textContent=sar(feeVat);
+  document.getElementById('salla-fee-total').textContent=sar(feeTotal);
+  document.getElementById('salla-code-count').textContent=String(qty);
+}
+
+// ══════════════════════════════════════════════════════════════
+// Generate Matrix
+// ══════════════════════════════════════════════════════════════
+async function generateMatrix(btn) {
   const value = parseFloat(document.getElementById('v-value').value);
   const days = parseInt(document.getElementById('v-days').value, 10);
+  const count = parseInt(document.getElementById('v-count').value, 10);
   const note = document.getElementById('v-note').value;
+  const label = document.getElementById('v-label')?.value?.trim() || '';
+  const mode = document.querySelector('input[name="gen-mode"]:checked')?.value || 'merged';
 
-  if (!count || count < 1 || count > 1000) { toast('العدد يجب أن يكون 1-1000', 'error'); return; }
-  if (!value || value < 1) { toast('القيمة يجب أن تكون ≥ $1', 'error'); return; }
-  if (!days || days < 1) { toast('الصلاحية يجب أن تكون ≥ يوم', 'error'); return; }
+  if (!value || value < 1) { toast('القيمة ≥ $1', 'error'); return; }
+  if (!days || days < 1) { toast('الصلاحية ≥ يوم', 'error'); return; }
+  if (!count || count < 1 || count > 1000) { toast('العدد 1-1000', 'error'); return; }
 
-  const originalText = btn.innerHTML;
+  const pairs = Array.from(MATRIX.selectedPairs);
+  if (!pairs.length) { toast('حدد زوجاً واحداً على الأقل في المصفوفة', 'warning'); return; }
+
+  const unavailable = [];
+  pairs.forEach(key => {
+    const [c, s] = key.split(':');
+    const country = CATALOG.countries.find(x => x.slug === c);
+    const service = country?.services?.find(x => x.id === s);
+    if (!service?.available) unavailable.push(key);
+  });
+  if (unavailable.length) {
+    toast(`❌ ${unavailable.length} زوج غير متوفر`, 'error');
+    return;
+  }
+
+  let body;
+  if (mode === 'merged') {
+    body = {
+      value, expires_days: days, note, label, mode: 'merged', count,
+      pairs: pairs.map(k => {
+        const [c, s] = k.split(':');
+        return { country: c, service: s };
+      }),
+    };
+  } else if (mode === 'groups') {
+    const groups = new Map();
+    pairs.forEach(key => {
+      const [c, s] = key.split(':');
+      if (!groups.has(c)) {
+        const country = CATALOG.countries.find(x => x.slug === c);
+        groups.set(c, { label: country?.name || c, pairs: [] });
+      }
+      groups.get(c).pairs.push({ country: c, service: s });
+    });
+    body = {
+      value, expires_days: days, note, label, mode: 'groups', count,
+      groups: Array.from(groups.values()),
+    };
+  } else {
+    body = {
+      value, expires_days: days, note, label, mode: 'separate', count,
+      pairs: pairs.map(k => {
+        const [c, s] = k.split(':');
+        return { country: c, service: s };
+      }),
+    };
+  }
+
+  const orig = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '⏳ جارٍ التوليد...';
 
   try {
-    const r = await adminFetch('/api/v1/admin/vouchers/generate', {
+    const resp = await adminFetch('/api/v1/admin/vouchers/generate-matrix', {
       method: 'POST',
-      body: JSON.stringify({ count, value, expires_days: days, note }),
+      body: JSON.stringify(body),
     });
-    const data = await r.json();
-
-    if (!r.ok) {
-      toast('❌ ' + (data.detail || 'فشل التوليد'), 'error');
+    const data = await resp.json();
+    if (!resp.ok) {
+      toast('❌ ' + (data.detail || 'فشل'), 'error');
       return;
     }
 
-    document.getElementById('codes-output').value = data.codes.join('\n');
-    document.getElementById('codes-output-wrap').classList.remove('hidden');
+    const lines = [];
+    lines.push(`# ═══════════════════════════════════════`);
+    if (label) lines.push(`# الاسم: ${label}`);
+    lines.push(`# كود موحّد (${mode === "merged" ? MATRIX.selectedPairs.size : 1} زوج)`);
+    lines.push(`# ═══════════════════════════════════════`);
+    lines.push('');
+    data.batches.forEach(b => {
+      lines.push(`# ${b.label}`);
+      lines.push(`# الأزواج: ${b.service}`);
+      lines.push(`# العدد: ${b.count}`);
+      b.codes.forEach(c => lines.push(`${c}   https://ramzon-sms.vercel.app/buy موقع استلام الرقم`));
+      lines.push('');
+    });
 
-    toast(`✅ تم توليد ${data.count} كود بقيمة $${data.total_value.toFixed(2)}`, 'success');
+    document.getElementById('codes-output').value = lines.join('\n');
+    document.getElementById('codes-output-wrap').classList.remove('hidden');
+    toast(`✅ تم توليد ${data.total_count} كود بقيمة ${riyal(data.total_value)}`, 'success');
     loadVouchers();
   } catch (e) {
     toast('❌ خطأ في الاتصال', 'error');
   } finally {
     btn.disabled = false;
-    btn.innerHTML = originalText;
+    btn.innerHTML = orig;
   }
+}
+
+function resetMatrix() {
+  MATRIX.selectedCountries.clear();
+  MATRIX.selectedServices.clear();
+  MATRIX.selectedPairs.clear();
+  MATRIX.countrySearch = '';
+  MATRIX.serviceSearch = '';
+  const cs = document.getElementById('country-search');
+  const ss = document.getElementById('service-search');
+  if (cs) cs.value = '';
+  if (ss) ss.value = '';
+  const lbl = document.getElementById('v-label');
+  if (lbl) lbl.value = '';
+  renderCountryPicker();
+  renderServicePicker();
+  renderMatrix();
+  document.getElementById('codes-output-wrap').classList.add('hidden');
 }
 
 function copyCodes() {
   const t = document.getElementById('codes-output');
   t.select();
-  document.execCommand('copy');
-  toast('✅ تم النسخ', 'success');
+  navigator.clipboard.writeText(t.value).then(
+    () => toast('✅ تم النسخ', 'success'),
+    () => { document.execCommand('copy'); toast('✅ تم النسخ', 'success'); }
+  );
 }
 
 function downloadCodes() {
@@ -724,8 +1437,331 @@ function downloadCodes() {
 }
 
 // ══════════════════════════════════════════════════════════════
-// Voucher Actions
+// ✨ الأكثر طلباً (Popular)
 // ══════════════════════════════════════════════════════════════
+let POPULAR_ITEMS = [];
+let POPULAR_SAVED = [];
+let POPULAR_DIRTY = false;
+
+async function loadPopular(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await adminFetch('/api/v1/admin/popular');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    POPULAR_ITEMS = (data.popular || [])
+      .filter(it => !isCountryBlockedUI(it.country_slug))   // ✨ دفاع إضافي
+      .map((it, i) => ({
+        country_slug: it.country_slug,
+        service_id: it.service_id,
+        order: it.order ?? i,
+      }));
+    POPULAR_SAVED = JSON.parse(JSON.stringify(POPULAR_ITEMS));
+    POPULAR_DIRTY = false;
+    renderPopularList();
+    renderPopularCountryPicker();
+    updatePopularDirty();
+  } catch (e) {
+    console.error('loadPopular:', e);
+    toast('❌ فشل تحميل الأكثر طلباً', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderPopularCountryPicker() {
+  const sel = document.getElementById('pop-country');
+  if (!sel) return;
+  const countries = CATALOG.countries || [];
+  if (!countries.length) {
+    sel.innerHTML = '<option value="">— الكتالوج لم يُحمّل بعد —</option>';
+    return;
+  }
+  const current = sel.value;
+  sel.innerHTML = '<option value="">اختر دولة...</option>' + countries
+    .filter(c => c.services_count > 0 && !isCountryBlockedUI(c.slug, c.code))   // ✨ دفاع إضافي
+    .map(c => `<option value="${escapeHtml(c.slug)}">${c.flag || '🏳️'} ${escapeHtml(c.name)}</option>`)
+    .join('');
+  if (current) sel.value = current;
+}
+
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'pop-country') {
+    const country = CATALOG.countries.find(c => c.slug === e.target.value);
+    const sel = document.getElementById('pop-service');
+    if (!sel) return;
+    if (!country) {
+      sel.innerHTML = '<option value="">اختر خدمة...</option>';
+      sel.disabled = true;
+      return;
+    }
+    const services = (country.services || []).filter(s => s.available);
+    services.sort((a, b) => (b.count || 0) - (a.count || 0));
+    sel.innerHTML = '<option value="">اختر خدمة...</option>' + services
+      .map(s => `<option value="${escapeHtml(s.id)}">${s.icon || '📱'} ${escapeHtml(s.name)} (${s.count})</option>`)
+      .join('');
+    sel.disabled = false;
+  }
+});
+
+function addPopularItem() {
+  const countrySlug = document.getElementById('pop-country').value;
+  const serviceId = document.getElementById('pop-service').value;
+  if (!countrySlug || !serviceId) {
+    toast('اختر الدولة والخدمة أولاً', 'warning');
+    return;
+  }
+  // ✨ دفاع إضافي
+  if (isCountryBlockedUI(countrySlug)) {
+    toast('هذه الدولة غير متاحة', 'error');
+    return;
+  }
+  const exists = POPULAR_ITEMS.some(it => it.country_slug === countrySlug && it.service_id === serviceId);
+  if (exists) {
+    toast('هذا الزوج موجود بالفعل', 'warning');
+    return;
+  }
+  POPULAR_ITEMS.push({
+    country_slug: countrySlug,
+    service_id: serviceId,
+    order: POPULAR_ITEMS.length,
+  });
+  reindexPopular();
+  renderPopularList();
+  updatePopularDirty();
+  toast('✅ تمت الإضافة — لا تنسَ الحفظ', 'success');
+}
+
+function reindexPopular() {
+  POPULAR_ITEMS.forEach((it, i) => { it.order = i; });
+}
+
+function renderPopularList() {
+  const el = document.getElementById('popular-list');
+  if (!el) return;
+
+  if (!POPULAR_ITEMS.length) {
+    el.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-4 border border-dashed border-slate-700 rounded-lg">لا توجد عناصر — أضف زوجاً من الأعلى</p>';
+    return;
+  }
+
+  el.innerHTML = POPULAR_ITEMS.map((it, idx) => {
+    const country = CATALOG.countries.find(c => c.slug === it.country_slug);
+    const service = country?.services?.find(s => s.id === it.service_id);
+    const available = service?.available;
+    const count = service?.count || 0;
+
+    return `
+      <div class="flex items-center gap-2 bg-slate-900/50 border border-slate-700 rounded-lg p-2 ${!available ? 'opacity-60' : ''}">
+        <span class="text-[10px] font-bold text-slate-500 w-6 text-center">${idx + 1}</span>
+        <span class="text-base">${country?.flag || '🏳️'}</span>
+        <div class="flex-1 min-w-0">
+          <div class="text-[11px] font-bold truncate">
+            ${escapeHtml(country?.name || it.country_slug)}
+            <span class="text-slate-500 mx-1">/</span>
+            ${escapeHtml(service?.name || it.service_id)}
+          </div>
+          <div class="text-[9px] text-slate-500">
+            ${available
+              ? `<span class="text-emerald-400">${count} متاح</span>`
+              : `<span class="text-red-400">⚠️ غير متوفر حالياً</span>`}
+            · <span class="mono">${escapeHtml(it.country_slug)}/${escapeHtml(it.service_id)}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button onclick="movePopularUp(${idx})" ${idx === 0 ? 'disabled' : ''}
+                  class="text-xs w-6 h-6 rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">↑</button>
+          <button onclick="movePopularDown(${idx})" ${idx === POPULAR_ITEMS.length - 1 ? 'disabled' : ''}
+                  class="text-xs w-6 h-6 rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors">↓</button>
+          <button onclick="removePopularItem(${idx})"
+                  class="text-xs w-6 h-6 rounded bg-red-500/20 hover:bg-red-500/40 text-red-300 transition-colors">✕</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function movePopularUp(idx) {
+  if (idx <= 0) return;
+  [POPULAR_ITEMS[idx - 1], POPULAR_ITEMS[idx]] = [POPULAR_ITEMS[idx], POPULAR_ITEMS[idx - 1]];
+  reindexPopular();
+  renderPopularList();
+  updatePopularDirty();
+}
+
+function movePopularDown(idx) {
+  if (idx >= POPULAR_ITEMS.length - 1) return;
+  [POPULAR_ITEMS[idx + 1], POPULAR_ITEMS[idx]] = [POPULAR_ITEMS[idx], POPULAR_ITEMS[idx + 1]];
+  reindexPopular();
+  renderPopularList();
+  updatePopularDirty();
+}
+
+function removePopularItem(idx) {
+  POPULAR_ITEMS.splice(idx, 1);
+  reindexPopular();
+  renderPopularList();
+  updatePopularDirty();
+}
+
+function updatePopularDirty() {
+  POPULAR_DIRTY = JSON.stringify(POPULAR_ITEMS) !== JSON.stringify(POPULAR_SAVED);
+  const badge = document.getElementById('popular-dirty-badge');
+  if (badge) badge.classList.toggle('hidden', !POPULAR_DIRTY);
+}
+
+async function savePopular(btn) {
+  if (!POPULAR_ITEMS.length && POPULAR_SAVED.length === 0) {
+    toast('لا توجد تغييرات', 'info');
+    return;
+  }
+  const orig = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '⏳ جارٍ الحفظ...';
+  try {
+    const r = await adminFetch('/api/v1/admin/popular', {
+      method: 'PUT',
+      body: JSON.stringify({ items: POPULAR_ITEMS }),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      toast('❌ ' + (data.detail || 'فشل الحفظ'), 'error');
+      return;
+    }
+    POPULAR_SAVED = JSON.parse(JSON.stringify(POPULAR_ITEMS));
+    POPULAR_DIRTY = false;
+    updatePopularDirty();
+    toast(`✅ تم حفظ ${data.count} عنصر`, 'success');
+  } catch (e) {
+    toast('❌ خطأ في الاتصال', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = orig;
+  }
+}
+
+async function clearPopularConfirm() {
+  if (!confirm('هل تريد مسح كل عناصر "الأكثر طلباً"؟ (لن يظهر شيء للزبائن)')) return;
+  try {
+    const r = await adminFetch('/api/v1/admin/popular', { method: 'DELETE' });
+    if (r.ok) {
+      POPULAR_ITEMS = [];
+      POPULAR_SAVED = [];
+      POPULAR_DIRTY = false;
+      renderPopularList();
+      updatePopularDirty();
+      toast('🗑️ تم المسح', 'success');
+    } else {
+      const d = await r.json();
+      toast('❌ ' + (d.detail || 'فشل'), 'error');
+    }
+  } catch (e) {
+    toast('❌ خطأ في الاتصال', 'error');
+  }
+}
+
+// تحذير عند مغادرة الصفحة إن كان هناك تغييرات غير محفوظة
+window.addEventListener('beforeunload', (e) => {
+  if (POPULAR_DIRTY) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+
+// ══════════════════════════════════════════════════════════════
+// Vouchers List
+// ══════════════════════════════════════════════════════════════
+async function loadVouchers(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const statusFilter = document.getElementById('v-filter').value;
+    const url = '/api/v1/admin/vouchers' + (statusFilter ? '?status_filter=' + statusFilter : '');
+    const r = await adminFetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    const s = data.summary;
+
+    document.getElementById('vouchers-summary').innerHTML = `
+      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">الإجمالي</div><div class="text-lg font-bold">${s.total}</div></div>
+      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">غير مستخدمة</div><div class="text-lg font-bold text-emerald-400">${s.unused}</div></div>
+      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">مستخدمة</div><div class="text-lg font-bold text-blue-400">${s.used}</div></div>
+      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">موحّدة</div><div class="text-lg font-bold text-amber-400">${s.merged ?? 0}</div></div>
+      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700"><div class="text-[10px] text-slate-400">قيمة غير مستخدمة</div><div class="text-lg font-bold text-amber-400">${riyal(s.total_value_unused)}</div></div>
+    `;
+
+    const tbody = document.getElementById('vouchers-tbody');
+    if (!data.vouchers.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="px-3 py-8 text-center text-slate-500">لا توجد أكواد</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = data.vouchers.slice(-100).reverse().map(v => {
+      const statusBadge = {
+        unused: '<span class="bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full text-[10px] font-bold">غير مستخدم</span>',
+        used: '<span class="bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded-full text-[10px] font-bold">مستخدم</span>',
+        reserved: '<span class="bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full text-[10px] font-bold">محجوز مؤقتًا</span>',
+        retry: `<span class="bg-orange-500/20 text-orange-300 px-2 py-0.5 rounded-full text-[10px] font-bold">محاولة (${v.attempts || 1}) — لم تصل SMS</span>`,
+        expired: '<span class="bg-slate-500/20 text-slate-400 px-2 py-0.5 rounded-full text-[10px] font-bold">منتهي</span>',
+        disabled: '<span class="bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full text-[10px] font-bold">معطّل</span>',
+      }[v.status] || v.status;
+      const date = new Date(v.created_at).toLocaleDateString('ar-EG');
+
+      let cs;
+      const pairs = v.allowed_pairs || [];
+      if (pairs.length > 1) {
+        const pairsText = pairs.map(p => `${p.country}/${p.service}`).join(', ');
+        cs = `<span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-bold cursor-help"
+                     title="${escapeHtml(pairsText)}">🔗 ${pairs.length} أزواج</span>`;
+        cs += `<div class="text-[9px] text-slate-500 mt-0.5 mono truncate max-w-[180px]" title="${escapeHtml(pairsText)}">${escapeHtml(pairsText)}</div>`;
+      } else if (v.country || v.service) {
+        cs = `<span class="mono text-[10px]">${escapeHtml(v.country || '—')}/${escapeHtml(v.service || '—')}</span>`;
+      } else {
+        cs = '<span class="text-slate-500">—</span>';
+      }
+
+      let usedOn = '';
+      if (v.used_on && v.used_on.country) {
+        usedOn = `<div class="text-[9px] text-blue-300 mono mt-0.5">↳ ${escapeHtml(v.used_on.country)}/${escapeHtml(v.used_on.service)}</div>`;
+      }
+
+      const safeCode = escapeHtml(v.code).replace(/'/g, "\\'");
+      return `
+        <tr class="hover:bg-slate-700/30 transition-colors">
+          <td class="px-3 py-2"><code class="mono text-[11px] bg-slate-900 px-2 py-0.5 rounded">${escapeHtml(v.code)}</code></td>
+          <td class="px-3 py-2 text-slate-300 text-[11px]">${escapeHtml(v.label || '—')}</td>
+          <td class="px-3 py-2 font-bold text-amber-400">${riyal(v.value)}</td>
+          <td class="px-3 py-2">${cs}${usedOn}</td>
+          <td class="px-3 py-2">${statusBadge}</td>
+          <td class="px-3 py-2 text-slate-500 text-[10px]">${date}</td>
+          <td class="px-3 py-2">
+            <button onclick="copyOneCode('${safeCode}')"
+                    class="text-[10px] font-bold text-cyan-400 hover:text-cyan-300 border border-cyan-500/30 hover:border-cyan-500 px-2 py-1 rounded-lg transition-colors">📋 نسخ</button>
+          </td>
+          <td class="px-3 py-2">
+            ${(v.status === 'unused' || v.status === 'retry') ? `<button onclick="disableVoucher(${v.id})" class="text-[10px] font-bold text-red-400 hover:text-red-300 border border-red-500/30 hover:border-red-500 px-2 py-1 rounded-lg transition-colors">تعطيل</button>` : ''}
+          </td>
+        </tr>
+      `;
+    }).join('');
+  } catch (e) {
+    console.error('loadVouchers:', e);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function copyOneCode(code) {
+  navigator.clipboard.writeText(code).then(
+    () => toast('✅ تم نسخ الكود', 'success'),
+    () => {
+      const t = document.createElement('textarea');
+      t.value = code; document.body.appendChild(t);
+      t.select(); document.execCommand('copy'); document.body.removeChild(t);
+      toast('✅ تم النسخ', 'success');
+    }
+  );
+}
+
 async function disableVoucher(id) {
   if (!confirm('هل أنت متأكد من تعطيل هذا الكود؟')) return;
   try {
@@ -743,65 +1779,191 @@ async function disableVoucher(id) {
 }
 
 // ══════════════════════════════════════════════════════════════
-// Deposit Actions
+// ✨ الأكواد المستخدمة
 // ══════════════════════════════════════════════════════════════
-async function approveDeposit(id) {
-  if (!confirm('تأكيد الموافقة على الإيداع؟ سيُضاف المبلغ لرصيد الزبون.')) return;
+let USED_VOUCHERS = [];
+let USED_SEARCH = '';
+
+async function loadUsedVouchers(btn) {
+  if (btn) btn.disabled = true;
   try {
-    const r = await adminFetch(`/api/v1/admin/deposits/${id}/approve`, { method: 'POST' });
-    const d = await r.json();
-    if (r.ok) {
-      toast(`✅ تمت الموافقة — الرصيد الجديد: $${d.new_balance.toFixed(2)}`, 'success');
-      loadDeposits();
-      loadWallet();
-    } else {
-      toast('❌ ' + (d.detail || 'فشل'), 'error');
-    }
+    const r = await adminFetch('/api/v1/admin/vouchers');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    USED_VOUCHERS = (data.vouchers || []).filter(v=>['used','retry'].includes(v.status)).sort((a,b)=>new Date(b.used_at||b.status_updated_at||b.created_at)-new Date(a.used_at||a.status_updated_at||a.created_at));
+    const s = {total_used:USED_VOUCHERS.length,total_value:USED_VOUCHERS.filter(v=>v.status==='used').reduce((sum,v)=>sum+Number(v.value||0),0)};
+
+    const lastUsed = USED_VOUCHERS[0]?.used_at
+      ? new Date(USED_VOUCHERS[0].used_at).toLocaleString('ar-EG')
+      : '—';
+
+    document.getElementById('used-summary').innerHTML = `
+      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
+        <div class="text-[10px] text-slate-400">الأكواد المستخدمة والمحاولات</div>
+        <div class="text-lg font-bold text-emerald-400">${s.total_used}</div>
+      </div>
+      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
+        <div class="text-[10px] text-slate-400">قيمة الأكواد المستخدمة (ليست مبيعات سلة)</div>
+        <div class="text-lg font-bold text-amber-400">${riyal(s.total_value)}</div>
+      </div>
+      <div class="bg-slate-900/50 rounded-xl p-3 border border-slate-700">
+        <div class="text-[10px] text-slate-400">آخر تحديث مسجل</div>
+        <div class="text-[11px] font-bold text-slate-300">${lastUsed}</div>
+      </div>
+    `;
+
+    renderUsedVouchers();
   } catch (e) {
-    toast('❌ خطأ في الاتصال', 'error');
+    console.error('loadUsedVouchers:', e);
+    toast('❌ فشل تحميل الأكواد المستخدمة', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
-async function rejectDeposit(id) {
-  const reason = prompt('سبب الرفض (اختياري):') || '';
-  try {
-    const r = await adminFetch(`/api/v1/admin/deposits/${id}/reject?reason=${encodeURIComponent(reason)}`, { method: 'POST' });
-    if (r.ok) {
-      toast('تم رفض الطلب', 'warning');
-      loadDeposits();
-    } else {
-      const d = await r.json();
-      toast('❌ ' + (d.detail || 'فشل'), 'error');
-    }
-  } catch (e) {
-    toast('❌ خطأ في الاتصال', 'error');
+function filterUsedVouchers(q) {
+  USED_SEARCH = (q || '').toLowerCase().trim();
+  renderUsedVouchers();
+}
+
+function renderUsedVouchers() {
+  const tbody = document.getElementById('used-tbody');
+  if (!tbody) return;
+  const q = USED_SEARCH;
+
+  const rows = USED_VOUCHERS.filter(v => {
+    if (!q) return true;
+    const hay = [
+      v.code, v.label, v.note,
+      v.used_on?.country, v.used_on?.service,
+      ...(v.allowed_pairs || []).flatMap(p => [p.country, p.service]),
+    ].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-8 text-center text-slate-500">لا نتائج</td></tr>';
+    return;
   }
+
+  tbody.innerHTML = rows.map(v => {
+    const usedAt = v.used_at ? new Date(v.used_at).toLocaleString('ar-EG') : '—';
+
+    let usedOnHtml = '—';
+    if (v.used_on?.country && v.used_on?.service) {
+      usedOnHtml = `<span class="mono text-[10px] bg-blue-500/10 text-blue-300 px-2 py-0.5 rounded">${escapeHtml(v.used_on.country)}/${escapeHtml(v.used_on.service)}</span>`;
+    } else if ((v.allowed_pairs || []).length === 1) {
+      const p = v.allowed_pairs[0];
+      usedOnHtml = `<span class="mono text-[10px] bg-slate-700 px-2 py-0.5 rounded">${escapeHtml(p.country)}/${escapeHtml(p.service)}</span>`;
+    } else if ((v.allowed_pairs || []).length > 1) {
+      usedOnHtml = `<span class="text-[10px] text-amber-300">🔗 ${v.allowed_pairs.length} أزواج</span>`;
+    }
+
+    const safeCode = escapeHtml(v.code).replace(/'/g, "\\'");
+
+    return `
+      <tr class="hover:bg-slate-700/30 transition-colors">
+        <td class="px-3 py-2">
+          <code class="mono text-[11px] bg-slate-900 px-2 py-0.5 rounded">${escapeHtml(v.code)}</code>
+          <button onclick="copyOneCode('${safeCode}')" class="text-[10px] text-cyan-400 hover:text-cyan-300 ml-1">📋</button>
+        </td>
+        <td class="px-3 py-2 text-slate-300 text-[11px]">${escapeHtml(v.label || '—')}</td>
+        <td class="px-3 py-2 font-bold text-amber-400">${riyal(v.value)}</td>
+        <td class="px-3 py-2">${usedOnHtml}</td>
+        <td class="px-3 py-2 text-slate-500 text-[10px]">${usedAt} ${v.status==='retry'?' · محاولة ('+Number(v.attempts||1)+')':' · مستخدم'}</td>
+      </tr>
+    `;
+  }).join('');
 }
 
 // ══════════════════════════════════════════════════════════════
-// Batch Total (Live)
+// Listeners
 // ══════════════════════════════════════════════════════════════
-function updateBatchTotal() {
-  const count = parseInt(document.getElementById('v-count').value, 10) || 0;
-  const value = parseFloat(document.getElementById('v-value').value) || 0;
-  document.getElementById('batch-total').textContent = '$' + (count * value).toFixed(2);
-}
-['v-count', 'v-value'].forEach(id => {
+['v-value', 'v-count', 'salla-sale-price', 'salla-payment-method'].forEach(id => {
   const el = document.getElementById(id);
-  if (el) el.addEventListener('input', updateBatchTotal);
+  if (el) el.addEventListener('input', () => {
+    updateModePreviews();
+    updateFinancialInfo();
+  });
 });
-updateBatchTotal();
+
+// إدارة منتجات رمزون
+let RAMZON_PRODUCTS=[];
+function ramzonClearProductForm(){for(const id of ['rp-id','rp-title','rp-price','rp-image','rp-url','rp-description']) document.getElementById(id).value='';document.getElementById('rp-published').checked=true;}
+async function ramzonLoadProducts(){try{const r=await adminFetch('/api/v1/admin/store-products');if(!r.ok)throw Error('تعذر جلب المنتجات');const d=await r.json();RAMZON_PRODUCTS=d.products||[];document.getElementById('ramzon-products-list').innerHTML=RAMZON_PRODUCTS.length?RAMZON_PRODUCTS.map(p=>`<div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex flex-wrap items-center gap-3"><div class="flex-1"><b>${escapeHtml(p.title)}</b><p class="text-slate-400 text-xs">${escapeHtml(String(p.price))} ر.س · ${p.published?'منشور':'مخفي'}</p></div><button type="button" class="bg-blue-700 rounded px-3 py-2" onclick="ramzonEditProduct(${Number(p.id)})">تعديل</button><button type="button" class="bg-red-700 rounded px-3 py-2" onclick="ramzonDeleteProduct(${Number(p.id)})">حذف</button></div>`).join(''):'لا توجد منتجات بعد.'}catch(e){document.getElementById('ramzon-products-list').textContent=e.message}}
+function ramzonEditProduct(id){const p=RAMZON_PRODUCTS.find(p=>p.id===id);if(!p)return;for(const [key,val] of Object.entries({'rp-id':p.id,'rp-title':p.title,'rp-price':p.price,'rp-image':p.image_url,'rp-url':p.url,'rp-description':p.description}))document.getElementById(key).value=val??'';document.getElementById('rp-published').checked=Boolean(p.published);window.scrollTo(0,0)}
+async function ramzonDeleteProduct(id){if(!confirm('حذف هذا المنتج؟'))return;const r=await adminFetch('/api/v1/admin/store-products/'+id,{method:'DELETE'});if(r.ok)ramzonLoadProducts();else alert('تعذر حذف المنتج')}
+document.getElementById('ramzon-product-form').addEventListener('submit',async e=>{e.preventDefault();const id=document.getElementById('rp-id').value;const payload={title:document.getElementById('rp-title').value.trim(),description:document.getElementById('rp-description').value.trim(),price:Number(document.getElementById('rp-price').value),image_url:document.getElementById('rp-image').value.trim(),url:document.getElementById('rp-url').value.trim(),published:document.getElementById('rp-published').checked};try{const r=await adminFetch('/api/v1/admin/store-products'+(id?'/'+id:''),{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!r.ok){let d=await r.json();throw Error(typeof d.detail==='string'?d.detail:'فشل الحفظ')}ramzonClearProductForm();ramzonLoadProducts();alert('تم الحفظ')}catch(e){alert(e.message)}});
 
 // ══════════════════════════════════════════════════════════════
-// Init
+// Bootstrap
+// ===== رمزون: العرض بالريال وأقسام الإدارة =====
+let EXCHANGE_FACTOR = 3.95;
+function riyal(usd) { return (Number(usd || 0) * EXCHANGE_FACTOR).toLocaleString('ar-SA',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' ر.س'; }
+function saveExchangeFactor(){
+  const n=Number(document.getElementById('exchange-factor').value);
+  if(!Number.isFinite(n)||n<=0||n>100){toast('أدخل معاملًا صحيحًا','error');return;}
+  EXCHANGE_FACTOR=n;
+  localStorage.setItem('ramzon_admin_exchange',String(n));
+  toast('تم حفظ معامل العرض في هذا المتصفح','success');
+  loadAll(); if(CATALOG.ok) {renderTree();updateMeta();updateFinancialInfo();}
+}
+function setupAdminSections() {
+  const saved=Number(localStorage.getItem('ramzon_admin_exchange'));
+  if(saved>0&&saved<=100) EXCHANGE_FACTOR=saved;
+  document.getElementById('exchange-factor').value=EXCHANGE_FACTOR;
+  const main=document.getElementById('ramzon-main');
+  const sections=Array.from(document.querySelectorAll('#ramzon-dynamic-pages ~ section'));
+  const keys=['home','generate','popular','pricing','codes','codes'];
+  sections.forEach((node,i)=>{
+    node.classList.add('ramzon-page');
+    node.dataset.ramzonPage=keys[i]||'home';
+    main.appendChild(node);
+  });
+  const footer=main.querySelector('footer'); if(footer) footer.remove();
+  document.getElementById('v-filter').value='unused';
+  document.querySelectorAll('#ramzon-nav button').forEach(b=>b.addEventListener('click',()=>showAdminPage(b.dataset.page)));
+  showAdminPage('home');
+}
+function showAdminPage(page){
+  document.querySelectorAll('.ramzon-page').forEach(el=>{
+    const key=el.dataset.ramzonPage || el.id.replace('ramzon-','');
+    el.classList.toggle('hidden',key!==page);
+  });
+  document.querySelectorAll('#ramzon-nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+async function loadDashboard(){
+  try{
+    const r=await adminFetch('/api/v1/admin/vouchers');
+    if(!r.ok) return;
+    const d=await r.json(), all=d.vouchers||[];
+    const now=new Date();
+    const month=all.filter(v=>{
+      const date=new Date(v.used_at||v.status_updated_at||(v.status_events||[]).at(-1)?.at||v.created_at||0);
+      return date.getMonth()===now.getMonth()&&date.getFullYear()===now.getFullYear();
+    });
+    const stats=[
+      ['🆕 الأكواد الجديدة',all.filter(v=>v.status==='unused').length],
+      ['✅ مستخدمة هذا الشهر',month.filter(v=>v.status==='used').length],
+      ['🔄 محاولات هذا الشهر',month.filter(v=>v.status==='retry').length],
+      ['⏳ محجوزة مؤقتًا',all.filter(v=>v.status==='reserved').length],
+    ];
+    document.getElementById('dashboard-stats').innerHTML=stats.map(([label,n])=>`<div class="bg-slate-800 border border-slate-700 rounded-xl p-4"><div class="text-xs text-slate-400">${label}</div><div class="text-2xl font-black mt-2">${n}</div></div>`).join('');
+    const statuses={used:'مستخدم',retry:'محاولة',reserved:'محجوز مؤقتًا',unused:'جديد',expired:'منتهي',disabled:'معطل'};
+    const events=all.flatMap(v=>Array.isArray(v.status_events)&&v.status_events.length?v.status_events.map(e=>({...e,code:v.code})):(v.status!=='unused'?[{code:v.code,status:v.status,at:v.used_at||v.status_updated_at||v.created_at,attempts:v.attempts}]:[])).sort((a,b)=>new Date(b.at||0)-new Date(a.at||0));
+    document.getElementById('status-history').innerHTML=events.length?`<table class="w-full text-xs"><thead><tr><th class="p-2">الكود</th><th class="p-2">الحالة</th><th class="p-2">التاريخ</th></tr></thead><tbody>${events.slice(0,500).map(v=>`<tr class="border-t border-slate-700"><td class="p-2 mono">${escapeHtml(v.code)}</td><td class="p-2">${statuses[v.status]||escapeHtml(v.status)} ${v.status==='retry'?'('+Number(v.attempts||1)+')':''}</td><td class="p-2">${new Date(v.at).toLocaleString('ar-SA')}</td></tr>`).join('')}</tbody></table>`:'لا توجد سجلات';
+  }catch(e){console.error(e)}
+}
 // ══════════════════════════════════════════════════════════════
-(function init() {
-  // لو عنده secret محفوظ، حاول الدخول مباشرة
-  if (ADMIN_SECRET) {
-    document.getElementById('admin-secret-input').value = ADMIN_SECRET;
-    verifyAndShow();
-  }
-})();
+setupAdminSections();
+loadAll();
+loadCatalog();
+loadPopular();
+loadDashboard();
+ramzonLoadProducts();
+setInterval(()=>{loadAll();loadDashboard();}, 30000);
+setInterval(() => loadCatalog(true), 5 * 60 * 1000);
 </script>
 </body>
 </html>
