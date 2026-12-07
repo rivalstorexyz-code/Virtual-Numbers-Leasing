@@ -416,14 +416,14 @@
     <div class="max-w-5xl mx-auto px-3 md:px-5">
       <section class="bg-white rounded-2xl border border-rose-100 shadow-sm p-5 mb-5" aria-labelledby="voucher-heading" id="voucher-entry">
         <h2 id="voucher-heading" class="font-black text-slate-800 text-lg mb-2">🎟️ ضع الكود هنا</h2>
-        <p class="text-sm text-slate-500 mb-3">تحقق من كود الشراء لعرض الدول والبرامج التي يسمح لك باستخدامها.</p>
+        <p class="text-sm text-slate-500 mb-3">تصفح جميع الدول والخدمات أولًا. عند التحقق من كود الشراء ستظهر الخيارات المسموحة له فقط.</p>
         <form onsubmit="event.preventDefault(); verifyAndShowCatalog();" class="flex flex-col sm:flex-row gap-2">
           <input id="entryVoucherCode" type="text" autocomplete="off" spellcheck="false" dir="ltr"
                  aria-label="كود الشراء" placeholder="ضع الكود هنا"
                  class="glass !bg-white flex-1 font-bold uppercase" oninput="onEntryVoucherChange()">
           <button type="submit" id="entryVoucherButton" class="bg-rose-800 hover:bg-rose-900 text-white px-6 py-3 rounded-xl font-bold">تحقق من الكود</button>
         </form>
-        <p id="entryVoucherResult" role="status" aria-live="polite" class="mt-3 text-sm text-slate-500">أدخل كودك لعرض الخيارات المسموحة.</p>
+        <p id="entryVoucherResult" role="status" aria-live="polite" class="mt-3 text-sm text-slate-500">جميع الدول والخدمات معروضة. أدخل كود الشراء لتصفية الخيارات وتفعيل الشراء.</p>
       </section>
 
       {% if not prices_meta.ok %}
@@ -458,7 +458,7 @@
 
       {# ══ الأكثر طلباً ══ #}
       {% if popular_services %}
-      <div class="mb-6" id="popular-section" hidden>
+      <div class="mb-6" id="popular-section">
         <div class="flex items-center justify-between mb-3">
           <div class="flex items-center gap-2">
             <div class="w-1.5 h-5 bg-gradient-to-b from-orange-400 to-red-500 rounded-full"></div>
@@ -511,7 +511,7 @@
       </div>
       {% endif %}
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6" id="catalog-content" hidden>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6" id="catalog-content">
         <div class="lg:col-span-2 space-y-4">
 
           {# ══ الخطوة 1: البرامج ══ #}
@@ -967,7 +967,8 @@
   let verifiedVoucher = null;
   let voucherRequestSequence = 0;
   function voucherAllowsPair(country, serviceId) {
-    if (!verifiedVoucher) return false;
+    // عند التصفح بدون كود نعرض الخيارات، لكن الشراء يتطلب التحقق في confirmPurchase والخادم.
+    if (!verifiedVoucher) return true;
     const pairs = verifiedVoucher.allowed_pairs || [];
     if (pairs.length === 0) return true;
     const c = String(country?.slug || country || '').toLowerCase();
@@ -976,10 +977,37 @@
     return pairs.some(p => (String(p.country).toLowerCase() === c || String(p.country).toLowerCase() === cc) && String(p.service).toLowerCase() === id);
   }
   function voucherAllowsCountry(c) {
+    if (!verifiedVoucher) return true;
     return (c.services || []).some(s => voucherAllowsPair(c, s.id));
   }
   function voucherAllowsService(id) {
+    if (!verifiedVoucher) return true;
     return COUNTRIES.some(c => voucherAllowsPair(c, id));
+  }
+  function showPublicCatalog() {
+    const catalog = document.getElementById('catalog-content');
+    if (catalog) catalog.hidden = false;
+    const popular = document.getElementById('popular-section');
+    if (popular) popular.hidden = false;
+    document.querySelectorAll('.country-btn').forEach(b => {
+      b.classList.remove('voucher-denied');
+      const c = COUNTRIES.find(x => x.slug === b.dataset.slug);
+      b.dataset.countryIndex = String(c ? COUNTRIES.indexOf(c) : 999999);
+    });
+    document.querySelectorAll('[data-popular-item]').forEach(b => b.classList.remove('voucher-denied'));
+    const countryMore = document.getElementById('country-more-wrap');
+    if (countryMore) {
+      countryMore.hidden = COUNTRIES.length <= PREVIEW_COUNT;
+      const toggle = countryMore.querySelector('button');
+      if (toggle) {
+        toggle.dataset.expanded = 'false';
+        const label = toggle.querySelector('.label');
+        if (label) label.textContent = 'عرض المزيد (' + Math.max(0, COUNTRIES.length - PREVIEW_COUNT) + ')';
+      }
+    }
+    renderServices();
+    filterCountries(document.getElementById('countrySearch')?.value || '');
+    refreshSelection();
   }
   function onEntryVoucherChange() {
     voucherRequestSequence++;
@@ -989,12 +1017,9 @@
     currentCount = 0;
     const checkoutCode = document.getElementById('orderVoucherCode');
     if (checkoutCode) checkoutCode.value = '';
-    const box = document.getElementById('catalog-content');
-    if (box) box.hidden = true;
-    const popular = document.getElementById('popular-section');
-    if (popular) popular.hidden = true;
+    showPublicCatalog();
     const msg = document.getElementById('entryVoucherResult');
-    if (msg) { msg.textContent = 'اضغط «تحقق من الكود» لعرض الخيارات المسموحة.'; msg.className='mt-3 text-sm text-slate-500'; }
+    if (msg) { msg.textContent = 'تظهر جميع الدول والخدمات الآن. تحقق من الكود لتصفية الخيارات وتفعيل الشراء.'; msg.className='mt-3 text-sm text-slate-500'; }
   }
   async function verifyAndShowCatalog() {
     const code = (document.getElementById('entryVoucherCode')?.value || '').trim().toUpperCase();
@@ -1003,6 +1028,10 @@
     if (!code) { result.textContent='الرجاء إدخال الكود أولًا.'; return; }
     const sequence = ++voucherRequestSequence;
     verifiedVoucher = null;
+    selectedCountry = null; selectedService = null;
+    showPublicCatalog();
+    const checkoutCode = document.getElementById('orderVoucherCode');
+    if (checkoutCode) checkoutCode.value = '';
     button.disabled = true;
     result.textContent = 'جارٍ التحقق من الكود...';
     try {
@@ -1032,7 +1061,11 @@
       if (countryMore) {
         countryMore.hidden = allowedCountryIndex <= PREVIEW_COUNT;
         const toggle = countryMore.querySelector('button');
-        if (toggle) { toggle.dataset.expanded='false'; toggle.querySelector('.label').textContent = 'عرض المزيد ('+(allowedCountryIndex-PREVIEW_COUNT)+')'; }
+        if (toggle) {
+          toggle.dataset.expanded='false';
+          const label = toggle.querySelector('.label');
+          if (label) label.textContent = 'عرض المزيد (' + Math.max(0, allowedCountryIndex-PREVIEW_COUNT) + ')';
+        }
       }
       document.querySelectorAll('[data-popular-item]').forEach(b => {
         b.classList.toggle('voucher-denied', !voucherAllowsPair(b.dataset.countrySlug, b.dataset.serviceId));
@@ -1077,6 +1110,8 @@
     const canBuy = Boolean(verifiedVoucher && selectedCountry && selectedService && voucherAllowsPair(selectedCountry,selectedService.id) && currentCount > 0);
     confirm.classList.toggle('opacity-50', !canBuy);
     confirm.classList.toggle('pointer-events-none', !canBuy);
+    const buyButton = document.getElementById('buy-btn');
+    if (buyButton) buyButton.disabled = !canBuy;
     document.querySelectorAll('.country-btn').forEach(b => {
       const c = COUNTRIES.find(x => x.slug === b.dataset.slug);
       const m = getAvailability(c, selectedService && selectedService.id);
@@ -1105,7 +1140,7 @@
     const moreWrap = document.getElementById('service-more-wrap');
     const term = document.getElementById('serviceSearch')?.value || '';
     grid.innerHTML = ''; moreWrap.classList.add('hidden'); moreWrap.innerHTML = '';
-    empty.classList.toggle('hidden', ALL_SERVICES.length > 0);
+    empty.classList.toggle('hidden', ALL_SERVICES.some(s => voucherAllowsService(s.id)));
     const sorted = sortByPopularity(ALL_SERVICES.filter(s => voucherAllowsService(s.id)), s => s.id);
     sorted.forEach((s, idx) => {
       const matching = getAvailability(selectedCountry, s.id);
@@ -1239,10 +1274,11 @@
     const moreWrap = document.getElementById('country-more-wrap');
     const noRes = document.getElementById('country-no-results');
 
+    const permittedButtons = Array.from(buttons).filter(b => !b.classList.contains('voucher-denied'));
     if (!q) {
       const expanded = moreWrap?.querySelector('button')?.dataset.expanded === 'true';
-      buttons.forEach(b => b.classList.toggle('hidden', !expanded && Number(b.dataset.countryIndex ?? b.dataset.serviceIndex) >= PREVIEW_COUNT));
-      if (moreWrap) moreWrap.classList.toggle('hidden', buttons.length <= PREVIEW_COUNT);
+      buttons.forEach(b => b.classList.toggle('hidden', b.classList.contains('voucher-denied') || (!expanded && Number(b.dataset.countryIndex) >= PREVIEW_COUNT)));
+      if (moreWrap) moreWrap.classList.toggle('hidden', permittedButtons.length <= PREVIEW_COUNT);
       if (noRes) noRes.classList.add('hidden');
       return;
     }
@@ -1252,7 +1288,7 @@
       const name = _norm(b.querySelector('.text-sm')?.textContent || '');
       const code = _norm(b.dataset.code || '');
       const slug = _norm(b.dataset.slug || '');
-      const isMatch = name.includes(q) || code.includes(q) || slug.includes(q);
+      const isMatch = !b.classList.contains('voucher-denied') && (name.includes(q) || code.includes(q) || slug.includes(q));
       b.classList.toggle('hidden', !isMatch);
       if (isMatch) matched++;
     });
@@ -1274,7 +1310,7 @@
 
     if (!q) {
       const expanded = moreWrap?.querySelector('button')?.dataset.expanded === 'true';
-      buttons.forEach(b => b.classList.toggle('hidden', !expanded && Number(b.dataset.countryIndex ?? b.dataset.serviceIndex) >= PREVIEW_COUNT));
+      buttons.forEach(b => b.classList.toggle('hidden', !expanded && Number(b.dataset.serviceIndex) >= PREVIEW_COUNT));
       if (moreWrap) moreWrap.classList.toggle('hidden', buttons.length <= PREVIEW_COUNT);
       if (noRes) noRes.classList.add('hidden');
       return;
@@ -1845,7 +1881,7 @@
     document.querySelectorAll('[data-popular-item]').forEach((el,i) => el.dataset.popularIndex = i);
     hydrateServiceIcons(document);
     hydrateCountryFlags();
-    if (document.getElementById('service-grid')) renderServices();
+    if (document.getElementById('service-grid')) showPublicCatalog();
   });
   </script>
 </body>
