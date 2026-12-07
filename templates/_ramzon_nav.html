@@ -1,0 +1,23 @@
+<style>
+:root{--rn-width:235px}body{margin-right:var(--rn-width)!important}
+#rn-sidebar{position:fixed;right:0;top:0;bottom:0;width:var(--rn-width);z-index:150;background:#151923;color:#fff;box-shadow:-6px 0 24px #0002;padding:22px 14px;overflow-y:auto;font-family:system-ui,sans-serif}
+#rn-sidebar .rn-brand{font-weight:900;font-size:21px;padding:12px 10px 25px;border-bottom:1px solid #ffffff26;margin-bottom:18px}
+#rn-sidebar a{display:flex;align-items:center;gap:10px;text-decoration:none;color:#f1f5f9;padding:14px 13px;border-radius:13px;margin:6px 0;font-size:14px;font-weight:700}
+#rn-sidebar a:hover,#rn-sidebar a[aria-current="page"]{background:#951e32;color:white}
+#rn-nav-toggle{display:none;position:fixed;right:12px;top:12px;z-index:170;background:#951e32;color:#fff;border:1px solid #e7bb74;padding:9px 13px;border-radius:10px;cursor:pointer;font-size:22px}
+#rn-shade{display:none;position:fixed;inset:0;z-index:140;background:#0008}
+@media(max-width:850px){body{margin-right:0!important}#rn-nav-toggle{display:block}#rn-sidebar{transform:translateX(105%);transition:transform .2s;width:min(82vw,280px)}body.rn-open #rn-sidebar{transform:translateX(0)}body.rn-open #rn-shade{display:block}.hud-top{padding-right:55px!important}.main-area{padding-top:155px}}
+@media(min-width:851px){.hud-top{right:var(--rn-width)!important}}
+</style>
+<button id="rn-nav-toggle" type="button" aria-label="فتح القائمة" aria-expanded="false" onclick="rnToggle()">☰</button>
+<div id="rn-shade" onclick="rnToggle(false)"></div>
+<aside id="rn-sidebar" aria-label="القائمة الرئيسية">
+ <div class="rn-brand">📱 رمزون SMS</div>
+ <nav>
+  <a href="/buy" {% if ramzon_nav == 'home' %}aria-current="page"{% endif %}>🏠 الرئيسية</a>
+  <a href="/check-code" {% if ramzon_nav == 'check' %}aria-current="page"{% endif %}>🔎 افحص كودك</a>
+  <a href="/request-number" {% if ramzon_nav == 'products' %}aria-current="page"{% endif %}>🛒 اطلب رقمك</a>
+ </nav>
+ <p style="font-size:11px;color:#94a3b8;margin-top:30px;padding:8px">لا يلزم إنشاء حساب أو تسجيل الدخول.</p>
+</aside>
+<script>function rnToggle(force){const open=typeof force==='boolean'?force:!document.body.classList.contains('rn-open');document.body.classList.toggle('rn-open',open);document.getElementById('rn-nav-toggle').setAttribute('aria-expanded',String(open));}document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('rn-open'))rnToggle(false)});</script>
