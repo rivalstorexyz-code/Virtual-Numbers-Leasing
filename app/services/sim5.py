@@ -89,10 +89,35 @@ async def sim5_get(path: str, auth: bool = False, timeout: float = 25.0) -> Any:
         raise Sim5Error(0, f"فشل الاتصال بـ 5SIM: {type(e).__name__}", path)
 
     if r.status_code == 200:
+        # 5SIM may return HTTP 200 with a plain-text provider error.
+        # Never interpret an unexpected response as a successful purchase.
+        raw_text = r.text.strip()
+        if not raw_text:
+            raise Sim5Error(
+                502,
+                "رد فارغ من 5SIM؛ تحقق من سجل الطلبات لدى المورد قبل إعادة الشراء",
+                path,
+            )
         try:
-            return r.json()
-        except Exception:
-            raise Sim5Error(200, "استجابة 5SIM ليست JSON صالحًا", path)
+            data = r.json()
+        except ValueError:
+            known_errors = (
+                "no free phones", "not enough user balance", "not enough rating",
+                "bad country", "bad operator", "no product", "server offline",
+                "select country", "select operator", "reuse not possible",
+                "reuse false", "reuse expired",
+            )
+            if any(message in raw_text.lower() for message in known_errors):
+                raise Sim5Error(400, _sim5_explain_400(raw_text), path)
+            # Do not include raw provider response: it may contain credentials/data.
+            raise Sim5Error(
+                502,
+                "استجابة غير متوقعة من 5SIM؛ تحقق من الحجز لدى المورد قبل إعادة المحاولة",
+                path,
+            )
+        if not isinstance(data, (dict, list)):
+            raise Sim5Error(502, "صيغة رد 5SIM غير متوقعة", path)
+        return data
 
     if r.status_code == 400:
         raise Sim5Error(400, _sim5_explain_400(r.text), path)
