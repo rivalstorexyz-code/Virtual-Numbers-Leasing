@@ -11,12 +11,13 @@ test_orders_single.py
 التشغيل:
     pytest app/test_orders_single.py -v
 
-المتوقع: 21 passed
 """
 from __future__ import annotations
 
 import importlib
 import socket as _socket
+import sys
+from types import ModuleType
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -28,8 +29,14 @@ from fastapi.testclient import TestClient
 # ══════════════════════════════════════════════════════════════
 ORDERS_MODULE = "app.routers.orders"
 
-orders = importlib.import_module(ORDERS_MODULE)
-from app.services.sim5 import Sim5Error  # noqa: E402
+# Importing the real storage module initializes the database before fixtures run.
+offline_storage = ModuleType("shared_storage")
+offline_storage.STORE_FILE = "test-memory"
+offline_storage.load_store = offline_storage.reload_from_disk = dict
+offline_storage.schedule_save = offline_storage.save_now = lambda store: None
+with patch.dict(sys.modules, {"shared_storage": offline_storage}):
+    orders = importlib.import_module(ORDERS_MODULE)
+Sim5Error = orders.Sim5Error
 
 
 # ══════════════════════════════════════════════════════════════
@@ -41,19 +48,20 @@ def _forbid_real_network(monkeypatch):
     يحجب الاتصالات الصادرة الحقيقية (AF_INET/AF_INET6)
     دون المساس بـ socketpair (AF_UNIX) التي يحتاجها asyncio/anyio.
     """
+    # Windows asyncio implements socketpair via loopback.
     _real_connect = _socket.socket.connect
     _real_connect_ex = _socket.socket.connect_ex
     _real_create_conn = _socket.create_connection
 
     def _guarded_connect(self, address):
-        if self.family in (_socket.AF_INET, _socket.AF_INET6):
+        if self.family in (_socket.AF_INET, _socket.AF_INET6) and address[0] not in ("127.0.0.1", "::1"):
             raise RuntimeError(
                 "⛔ محاولة اتصال شبكي حقيقي (AF_INET) في اختبار — ممنوع!"
             )
         return _real_connect(self, address)
 
     def _guarded_connect_ex(self, address):
-        if self.family in (_socket.AF_INET, _socket.AF_INET6):
+        if self.family in (_socket.AF_INET, _socket.AF_INET6) and address[0] not in ("127.0.0.1", "::1"):
             raise RuntimeError(
                 "⛔ محاولة اتصال شبكي حقيقي (AF_INET) في اختبار — ممنوع!"
             )
@@ -159,6 +167,7 @@ def _seed_order(ctx, sim5_id="sim5-1", price=6.0, cost=5.0, profit=1.0):
         "id": 1, "customer_id": ctx.customer["id"],
         "sim5_id": sim5_id, "phone": "+7900", "status": "PENDING",
         "price": price, "fivesim_cost": cost, "profit": profit,
+        "country": "Russia", "service": "Telegram",
         "expires": None, "paid_by_voucher": None, "refunded": False,
     })
     ctx.store["numbers"].append({"sim5_id": sim5_id, "sms_count": 0, "status": "active"})
@@ -180,6 +189,7 @@ def test_create_success_charges_correct_amount(ctx, monkeypatch):
     r = ctx.client.post("/api/v1/orders", json=PAYLOAD)
     assert r.status_code == 200, r.text
     assert r.json()["price"] == 6.0
+    assert "sim5_id" not in r.json()
     assert ctx.customer["balance"] == pytest.approx(44.0)
     assert len(ctx.store["orders"]) == 1
     assert ctx.store["transactions"][-1]["type"] == "purchase"
@@ -245,38 +255,47 @@ def test_create_service_unavailable(ctx):
     ctx.sim5.assert_not_called()
 
 
-def test_create_sim5_error_propagates(ctx):
+def test_create_supplier_error_is_private(ctx):
     # توقيع Sim5Error: (status_code, message, endpoint="")
-    ctx.sim5.side_effect = Sim5Error(402, "no funds")
+    ctx.sim5.side_effect = Sim5Error(402, "no funds https://5sim.net/private")
     r = ctx.client.post("/api/v1/orders", json=PAYLOAD)
-    assert r.status_code == 400 and "no funds" in r.json()["detail"]
+    assert r.status_code == 400
+    assert "no funds" not in r.text and "5sim" not in r.text
     assert ctx.customer["balance"] == 50.0
 
 
 # ══════════════════════════════════════════════════════════════
 # 🧪 مجموعة 2 — المزامنة
 # ══════════════════════════════════════════════════════════════
-def test_sync_imports_only_new(ctx):
-    ctx.store["orders"].append({"id": 1, "sim5_id": "sim5-1"})
-    ctx.sim5.return_value = {"Data": [
-        {"id": "sim5-1", "phone": "1", "status": "PENDING"},
-        {"id": "sim5-2", "phone": "2", "status": "PENDING"},
-    ]}
-    r = ctx.client.get("/api/v1/orders/sync")
-    assert r.status_code == 200 and r.json()["imported"] == 1
-    assert len(ctx.store["orders"]) == 2
+def test_supplier_order_import_is_not_public(ctx):
+    response = ctx.client.get("/api/v1/orders/sync")
+    assert response.status_code in (404, 405)
+    ctx.sim5.assert_not_called()
 
 
-def test_sync_sim5_disabled(ctx):
-    with patch.object(orders, "SIM5_ENABLED", False):
-        r = ctx.client.get("/api/v1/orders/sync")
-    assert r.status_code == 503
+def test_guest_order_requires_its_voucher(ctx, monkeypatch):
+    monkeypatch.setattr(orders, "GUEST_MODE", True)
+    _seed_order(ctx)
+    ctx.store["orders"][0]["paid_by_voucher"] = "V-PRIVATE"
+
+    denied = ctx.client.post("/api/v1/orders/1/ban")
+    assert denied.status_code == 404
+    ctx.sim5.assert_not_called()
+
+    ctx.sim5.return_value = {"status": "BANNED"}
+    allowed = ctx.client.post("/api/v1/orders/1/ban", headers={"X-Order-Code": "V-PRIVATE"})
+    assert allowed.status_code == 200
 
 
-def test_sync_sim5_error(ctx):
-    ctx.sim5.side_effect = Sim5Error(503, "down")
-    r = ctx.client.get("/api/v1/orders/sync")
-    assert r.status_code == 503
+@pytest.mark.parametrize("action", ["ban", "cancel"])
+def test_unconfirmed_action_keeps_order_open(ctx, action):
+    _seed_order(ctx)
+    ctx.sim5.return_value = {"pending": True}
+
+    response = ctx.client.post(f"/api/v1/orders/1/{action}")
+
+    assert response.status_code == 409
+    assert ctx.store["orders"][0]["status"] == "PENDING"
 
 
 # ══════════════════════════════════════════════════════════════
@@ -315,6 +334,7 @@ def test_check_other_customer_404(ctx):
 # ══════════════════════════════════════════════════════════════
 def test_finish_sets_status_no_refund(ctx):
     _seed_order(ctx)
+    ctx.store["sms"].append({"order_id": 1, "code": "1234"})
     bal = ctx.customer["balance"]
     ctx.sim5.return_value = {"status": "FINISHED"}
     r = ctx.client.post("/api/v1/orders/1/finish")
@@ -346,16 +366,16 @@ def test_cancel_twice_does_not_double_refund(ctx):
 
     r2 = ctx.client.post("/api/v1/orders/1/cancel")
     # الطلب مغلق → يجب رفض الطلب الثاني (400)
-    assert r2.status_code == 400
+    assert r2.status_code == 200 and r2.json()["already_canceled"] is True
     assert ctx.customer["balance"] == pytest.approx(bal_after_first)
 
 
 # ══════════════════════════════════════════════════════════════
 # 🧪 مجموعة 5 — الأكواد (vouchers) والأمان المالي
 # ══════════════════════════════════════════════════════════════
-def test_voucher_does_not_deduct_balance_and_returns_remainder(ctx, monkeypatch):
+def test_voucher_reserves_without_changing_balance(ctx, monkeypatch):
     voucher = {
-        "code": "V-100", "value": 10.0, "status": "active",
+        "code": "V-100", "value": 10.0, "status": "unused",
         "allowed_pairs": [{"country": "russia", "service": "telegram"}],
     }
     ctx.store["vouchers"].append(voucher)
@@ -368,19 +388,18 @@ def test_voucher_does_not_deduct_balance_and_returns_remainder(ctx, monkeypatch)
         "country": "Russia", "service": "telegram", "voucher_code": "V-100",
     })
     assert r.status_code == 200
-    assert ctx.customer["balance"] == pytest.approx(54.0)  # 50 + (10-6)
-    assert voucher["status"] == "used"
-    types = [t["type"] for t in ctx.store["transactions"]]
-    assert "voucher_remainder" in types
+    assert ctx.customer["balance"] == pytest.approx(50.0)
+    assert voucher["status"] == "reserved"
+    assert voucher["reserved_order_id"] == r.json()["id"]
 
 
 def test_voucher_insufficient_rejected_early_keeps_voucher(ctx, monkeypatch):
     """
     كود قيمته 3.0، sale_price = 7.0 → رفض مبكر.
-    الكود يبقى "active"، والرصيد لا يتغيّر، ولا اتصال بـ 5SIM.
+    الكود يبقى "unused"، والرصيد لا يتغيّر، ولا اتصال بـ 5SIM.
     """
     voucher = {
-        "code": "V-LOW", "value": 3.0, "status": "active",
+        "code": "V-LOW", "value": 3.0, "status": "unused",
         "allowed_pairs": [{"country": "russia", "service": "telegram"}],
     }
     ctx.store["vouchers"].append(voucher)
@@ -397,12 +416,12 @@ def test_voucher_insufficient_rejected_early_keeps_voucher(ctx, monkeypatch):
     # الرسالة الجديدة من الفحص المسبق
     assert "غير كافٍ" in r.json()["detail"] or "غير كافية" in r.json()["detail"]
     assert ctx.customer["balance"] == 50.0
-    assert voucher["status"] == "active"  # لم يُستهلك
+    assert voucher["status"] == "unused"  # لم يُستهلك
     ctx.sim5.assert_not_called()           # لا buy ولا cancel
 
 
 def test_voucher_wrong_pair_rejected(ctx, monkeypatch):
-    voucher = {"code": "V-X", "value": 10.0, "status": "active",
+    voucher = {"code": "V-X", "value": 10.0, "status": "unused",
                "allowed_pairs": [{"country": "usa", "service": "whatsapp"}]}
     monkeypatch.setattr(orders, "validate_voucher", lambda code: voucher)
     monkeypatch.setattr(orders, "voucher_allows", lambda v, c_, s: False)

@@ -108,16 +108,6 @@ async def lifespan(app: FastAPI):
     else:
         print("🔴 تحذير: ADMIN_SECRET غير مضبوط — endpoints الأدمن معطّلة!")
 
-    # 🔒 حالة مسارات التشخيص
-    if DEBUG:
-        if ADMIN_SECRET:
-            print("🧪 التشخيص مفعّل: /api/v1/diagnostics/* "
-                  "(run-tests يتطلب X-Admin-Secret)")
-        else:
-            print("⚠️  التشخيص معطّل: ADMIN_SECRET غير مضبوط")
-    else:
-        print("🔒 التشخيص مخفي في الإنتاج (DEBUG=false) — يعيد 404")
-
     idle_days = SESSION_IDLE_TIMEOUT / 86400
     print(f"🔧 DEBUG={DEBUG} | Version={app.version} | Idle={idle_days:.1f}d")
 
@@ -145,10 +135,10 @@ app = FastAPI(
     description="Virtual Numbers Platform",
     version="1.9.3",
     lifespan=lifespan,
-    # 🔒 إخفاء وثائق OpenAPI في الإنتاج
-    docs_url="/docs" if DEBUG else None,
-    redoc_url="/redoc" if DEBUG else None,
-    openapi_url="/openapi.json" if DEBUG else None,
+    # Keep route metadata private on hosted and local instances.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 if STATIC_DIR.exists():
@@ -190,12 +180,6 @@ _routers = [
     me.router,
     ramzon_public.router,
 ]
-
-# 🔒 diagnostics يُسجَّل فقط في وضع التطوير
-# في الإنتاج: المسارات لا تُوجد إطلاقاً (ليس مجرد 404)
-if DEBUG:
-    from app.routers import diagnostics
-    _routers.append(diagnostics.router)
 
 for r in _routers:
     app.include_router(r)

@@ -1,6 +1,9 @@
 """الطلبات: إنشاء، مزامنة، فحص، إنهاء، إلغاء."""
 from __future__ import annotations
 
+import math
+import secrets
+
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, HTTPException, Request
@@ -23,6 +26,7 @@ from app.services.sim5 import (
     calculate_sale_price,
     is_country_blocked,
 )
+from app.services.catalog import CATALOG_UNAVAILABLE
 from app.services.vouchers import validate_voucher, voucher_allows
 
 
@@ -31,6 +35,9 @@ router = APIRouter()
 
 # الحالات التي تُعتبر "مغلقة" — لا يجوز إلغاؤها أو إنهاؤها مرة أخرى
 # 🔒 إصلاح: ثوابت مركزية لمنع الاسترداد المزدوج
+CANCELLED_STATUSES = ("CANCELED", "CANCELLED", "REFUNDED")
+BOOKING_UNCONFIRMED = "تعذّر تأكيد الحجز. تواصل مع الدعم قبل إعادة المحاولة."
+
 CLOSED_STATUSES = frozenset({"CANCELED", "CANCELLED", "FINISHED", "REFUNDED", "BANNED"})
 
 
@@ -42,13 +49,21 @@ def _next_id(items: list[dict]) -> int:
     return (max((i["id"] for i in items), default=0)) + 1
 
 
-def _find_customer_order(customer_id: int, order_id: int) -> dict | None:
+def _find_customer_order(request: Request, customer_id: int, order_id: int) -> dict | None:
     """🔒 إصلاح: مساعد موحّد لتقليل التكرار في check/finish/cancel."""
-    return next(
+    order = next(
         (o for o in STORE["orders"]
          if o["id"] == order_id and o["customer_id"] == customer_id),
         None,
     )
+    if order is None or not GUEST_MODE:
+        return order
+    code = order.get("paid_by_voucher")
+    if code:
+        provided = request.headers.get("X-Order-Code", "").strip().upper()
+        return order if secrets.compare_digest(provided.encode(), code.encode()) else None
+    session_ids = request.session.get("guest_order_ids", [])
+    return order if order_id in session_ids else None
 
 
 def _ensure_order_open(order: dict) -> None:
@@ -59,7 +74,7 @@ def _ensure_order_open(order: dict) -> None:
     if order.get("status") in CLOSED_STATUSES:
         raise HTTPException(
             400,
-            f"الطلب مغلق بالفعل (الحالة: {order['status']}) — لا يمكن تنفيذ العملية",
+            "الطلب مغلق بالفعل",
         )
 
 
@@ -148,7 +163,7 @@ async def create_order(payload: OrderCreate, request: Request):
     cid = customer["id"]
 
     if not SIM5_ENABLED:
-        raise HTTPException(503, "5SIM غير مفعّل — لا يمكن الشراء")
+        raise HTTPException(503, "الحجز غير متاح حاليًا")
 
     if GUEST_MODE and GUEST_REQUIRES_VOUCHER and not payload.voucher_code:
         raise HTTPException(400, "أدخل كود الشراء أولاً")
@@ -181,7 +196,7 @@ async def create_order(payload: OrderCreate, request: Request):
 
     result = await build_live_catalog()
     if not result["ok"]:
-        raise HTTPException(503, f"تعذّر الاتصال بـ 5SIM: {result['error']}")
+        raise HTTPException(503, CATALOG_UNAVAILABLE)
 
     c_slug = payload.country.lower()
 
@@ -191,7 +206,7 @@ async def create_order(payload: OrderCreate, request: Request):
         None,
     )
     if not country:
-        raise HTTPException(400, "دولة غير مدعومة في 5SIM")
+        raise HTTPException(400, "دولة غير مدعومة")
 
     service = next(
         (s for s in country["services"]
@@ -202,7 +217,7 @@ async def create_order(payload: OrderCreate, request: Request):
         raise HTTPException(400, "خدمة غير متوفرة في هذه الدولة")
 
     if not service.get("operator"):
-        raise HTTPException(400, "لم يُحدد مشغل متاح لهذه الخدمة")
+        raise HTTPException(400, "الخدمة غير متوفرة حاليًا")
 
     # 🔒 إصلاح: حساب sale_price المتوقع قبل الشراء
     # الكود القديم كان يشتري ثم يكتشف أن sale_price > balance فيضطر للإلغاء.
@@ -235,22 +250,27 @@ async def create_order(payload: OrderCreate, request: Request):
     except Sim5Error as e:
         raise HTTPException(
             status_code=400 if 400 <= e.status < 500 else 503,
-            detail=f"فشل الشراء من 5SIM: {e.message}",
-        )
+            detail="تعذّر حجز رقم لهذه الخدمة حاليًا" if 400 <= e.status < 500 else BOOKING_UNCONFIRMED,
+        ) from e
 
     # Only a complete activation object is a successful supplier purchase.
     # Do NOT auto-retry or automatically call the supplier again here:
     # the first request might have created an activation despite a bad reply.
     if not isinstance(sim5_order, dict):
-        raise HTTPException(502, "رد 5SIM لا يحتوي بيانات حجز؛ راجع سجل المورد قبل الإعادة")
+        raise HTTPException(502, BOOKING_UNCONFIRMED)
     if not sim5_order.get("id") or not str(sim5_order.get("phone") or "").strip():
-        raise HTTPException(502, "رد 5SIM ينقصه رقم الحجز أو الهاتف؛ راجع سجل المورد قبل الإعادة")
+        raise HTTPException(502, BOOKING_UNCONFIRMED)
     if sim5_order.get("product") and str(sim5_order["product"]).lower() != str(service["id"]).lower():
-        raise HTTPException(502, "رد المورد لخدمة مختلفة؛ راجع سجل الحجز قبل الإعادة")
+        raise HTTPException(502, BOOKING_UNCONFIRMED)
     if sim5_order.get("country") and str(sim5_order["country"]).lower() != str(country["slug"]).lower():
-        raise HTTPException(502, "رد المورد لدولة مختلفة؛ راجع سجل الحجز قبل الإعادة")
+        raise HTTPException(502, BOOKING_UNCONFIRMED)
 
-    fivesim_cost = float(sim5_order.get("price", expected_cost))
+    try:
+        fivesim_cost = float(sim5_order.get("price", expected_cost))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(502, BOOKING_UNCONFIRMED) from exc
+    if not math.isfinite(fivesim_cost) or fivesim_cost < 0:
+        raise HTTPException(502, BOOKING_UNCONFIRMED)
     sale_price = calculate_sale_price(fivesim_cost)
     profit = round(sale_price - fivesim_cost, 4)
 
@@ -356,9 +376,14 @@ async def create_order(payload: OrderCreate, request: Request):
 
     persist_now()
 
+    if GUEST_MODE and not voucher:
+        session_ids = request.session.get("guest_order_ids", [])
+        request.session["guest_order_ids"] = [*session_ids[-49:], order_id]
+
     response = {
         "id": order_id,
-        "sim5_id": order["sim5_id"],
+        "country_slug": country["slug"],
+        "service_id": service["id"],
         "phone": order["phone"],
         "status": order["status"],
         "expires": order["expires"],
@@ -379,81 +404,35 @@ async def create_order(payload: OrderCreate, request: Request):
 
 
 # ══════════════════════════════════════════════════════════════
-# GET /api/v1/orders/sync
-# ══════════════════════════════════════════════════════════════
-@router.get("/api/v1/orders/sync")
-async def sync_orders_from_sim5(request: Request, category: str = "activation"):
-    refresh()
-    customer = await get_current_customer(request)
-    if not SIM5_ENABLED:
-        raise HTTPException(503, "5SIM غير مفعّل")
-    try:
-        data = await sim5_get(
-            f"/user/orders?category={category}&limit=100&offset=0&order=id&reverse=true",
-            auth=True,
-        )
-    except Sim5Error as e:
-        raise HTTPException(e.status or 503, e.message)
-
-    sim5_orders = data.get("Data") or []
-    existing = {o.get("sim5_id") for o in STORE["orders"]}
-
-    imported = 0
-    for so in sim5_orders:
-        if so["id"] in existing:
-            continue
-        STORE["orders"].append({
-            "id": _next_id(STORE["orders"]),
-            "customer_id": customer["id"],
-            "sim5_id": so["id"],
-            "phone": so.get("phone", ""),
-            "country": so.get("country", ""),
-            "country_slug": so.get("country", ""),
-            "country_code": "",
-            "country_prefix": "",
-            "flag": "🏳️",
-            "service": so.get("product", ""),
-            "service_id": so.get("product", ""),
-            "operator": so.get("operator"),
-            "price": float(so.get("price", 0)),
-            "fivesim_cost": float(so.get("price", 0)),
-            "profit": 0.0,
-            "status": so.get("status", ""),
-            "expires": so.get("expires"),
-            "created_at": so.get("created_at"),
-            "sms": so.get("sms") or [],
-            "refunded": False,  # 🔒 إصلاح: اتساق الحقول مع create_order
-        })
-        imported += 1
-
-    if imported:
-        persist_now()
-
-    return {"ok": True, "imported": imported, "total_from_sim5": len(sim5_orders)}
-
-
-# ══════════════════════════════════════════════════════════════
 # GET /api/v1/orders/{order_id}/check
 # ══════════════════════════════════════════════════════════════
 @router.get("/api/v1/orders/{order_id}/check")
 async def check_order(order_id: int, request: Request):
     refresh()
     customer = await get_current_customer(request)
-    order = _find_customer_order(customer["id"], order_id)
+    order = _find_customer_order(request, customer["id"], order_id)
     if not order or not order.get("sim5_id"):
         raise HTTPException(404, "الطلب غير موجود")
 
     try:
         data = await sim5_get(f"/user/check/{order['sim5_id']}", auth=True, timeout=15.0)
-    except Sim5Error as e:
-        raise HTTPException(e.status or 503, e.message)
+    except Sim5Error as exc:
+        raise HTTPException(503, "تعذّر تحديث الطلب حاليًا") from exc
 
-    order["status"] = data.get("status", order["status"])
+    if not isinstance(data, dict) or not isinstance(data.get("sms") or [], list):
+        raise HTTPException(502, "تعذّر قراءة حالة الطلب حاليًا")
+    status = data.get("status")
+    if isinstance(status, str) and status in CLOSED_STATUSES | {"PENDING", "RECEIVED"}:
+        order["status"] = status
     order["expires"] = data.get("expires", order.get("expires"))
 
     existing_keys = {(s.get("order_id"), s.get("created_at")) for s in STORE["sms"]}
     imported = 0
+    public_sms = []
     for sms in (data.get("sms") or []):
+        if not isinstance(sms, dict):
+            continue
+        public_sms.append({key: sms.get(key) for key in ("sender", "text", "code", "created_at")})
         key = (order_id, sms.get("created_at"))
         if key in existing_keys:
             continue
@@ -480,7 +459,7 @@ async def check_order(order_id: int, request: Request):
     if _has_sms(order, data):
         _mark_voucher_used_on_sms(order)
     else:
-        created = datetime.fromisoformat(order["created_at"].replace("Z", "+00:00"))
+        created = datetime.fromisoformat((order.get("created_at") or now_iso()).replace("Z", "+00:00"))
         if created.tzinfo is None:
             created = created.replace(tzinfo=timezone.utc)
         elapsed = datetime.now(timezone.utc) - created
@@ -488,10 +467,11 @@ async def check_order(order_id: int, request: Request):
             # Supplier cancellation must succeed before permitting a new attempt.
             try:
                 cancelled = await sim5_get(f"/user/cancel/{order['sim5_id']}", auth=True)
-                order["status"] = cancelled.get("status", "CANCELED")
+                if isinstance(cancelled, dict) and cancelled.get("status") in CANCELLED_STATUSES and not cancelled.get("sms"):
+                    order["status"] = cancelled["status"]
             except Sim5Error:
                 pass
-        if elapsed >= timedelta(minutes=30) and order["status"] in {"CANCELED", "CANCELLED", "REFUNDED"}:
+        if elapsed >= timedelta(minutes=30) and order["status"] in CANCELLED_STATUSES:
             _release_voucher_after_supplier_cancel(order)
     persist_now()
 
@@ -499,13 +479,13 @@ async def check_order(order_id: int, request: Request):
         "ok": True,
         "status": order["status"],
         "expires": order["expires"],
-        "created_at": order["created_at"],
+        "created_at": order.get("created_at"),
         "phone": order["phone"],
         "country": order["country"],
         "service": order["service"],
         "flag": order.get("flag", ""),
         "new_sms": imported,
-        "sms": data.get("sms") or [],
+        "sms": public_sms,
         "voucher_status": (_voucher_for_order(order) or {}).get("status"),
     }
 
@@ -517,7 +497,7 @@ async def check_order(order_id: int, request: Request):
 async def finish_order(order_id: int, request: Request):
     refresh()
     customer = await get_current_customer(request)
-    order = _find_customer_order(customer["id"], order_id)
+    order = _find_customer_order(request, customer["id"], order_id)
     if not order or not order.get("sim5_id"):
         raise HTTPException(404, "الطلب غير موجود")
 
@@ -528,10 +508,12 @@ async def finish_order(order_id: int, request: Request):
 
     try:
         data = await sim5_get(f"/user/finish/{order['sim5_id']}", auth=True)
-    except Sim5Error as e:
-        raise HTTPException(e.status or 503, e.message)
+    except Sim5Error as exc:
+        raise HTTPException(503, "تعذّر تحديث الطلب حاليًا") from exc
 
-    order["status"] = data.get("status", "FINISHED")
+    if not isinstance(data, dict) or data.get("status") != "FINISHED":
+        raise HTTPException(502, "تعذّر تأكيد إنهاء الطلب حاليًا")
+    order["status"] = data["status"]
     persist_now()
     return {"ok": True, "status": order["status"]}
 
@@ -543,7 +525,7 @@ async def finish_order(order_id: int, request: Request):
 async def cancel_order(order_id: int, request: Request):
     refresh()
     customer = await get_current_customer(request)
-    order = _find_customer_order(customer["id"], order_id)
+    order = _find_customer_order(request, customer["id"], order_id)
     if not order or not order.get("sim5_id"):
         raise HTTPException(404, "الطلب غير موجود")
 
@@ -561,12 +543,12 @@ async def cancel_order(order_id: int, request: Request):
 
     try:
         data = await sim5_get(f"/user/cancel/{order['sim5_id']}", auth=True)
-    except Sim5Error as e:
-        raise HTTPException(e.status or 503, e.message)
+    except Sim5Error as exc:
+        raise HTTPException(503, "تعذّر تحديث الطلب حاليًا") from exc
 
-    order["status"] = data.get("status", "CANCELED")
-    if order["status"] not in {"CANCELED", "CANCELLED", "REFUNDED"}:
-        raise HTTPException(409, "المورد لم يؤكد الإلغاء؛ الكود يبقى محجوزًا")
+    if not isinstance(data, dict) or data.get("status") not in CANCELLED_STATUSES or data.get("sms"):
+        raise HTTPException(409, "تعذّر تأكيد الإلغاء. الكود ما زال مرتبطًا بالطلب.")
+    order["status"] = data["status"]
 
     # 🔒 إصلاح: علم refunded يمنع أي استرداد لاحق حتى لو تغيرت الحالة
     if order.get("refunded"):
@@ -613,7 +595,7 @@ async def cancel_order(order_id: int, request: Request):
 async def ban_order(order_id: int, request: Request):
     refresh()
     customer = await get_current_customer(request)
-    order = _find_customer_order(customer["id"], order_id)
+    order = _find_customer_order(request, customer["id"], order_id)
     if not order or not order.get("sim5_id"):
         raise HTTPException(404, "الطلب غير موجود")
     if order.get("status") == "BANNED":
@@ -629,8 +611,10 @@ async def ban_order(order_id: int, request: Request):
     try:
         data = await sim5_get(f"/user/ban/{order['sim5_id']}", auth=True)
     except Sim5Error as exc:
-        raise HTTPException(exc.status or 503, exc.message)
-    order["status"] = data.get("status", "BANNED")
+        raise HTTPException(503, "تعذّر حظر الرقم حاليًا") from exc
+    if not isinstance(data, dict) or data.get("status") != "BANNED" or data.get("sms"):
+        raise HTTPException(409, "تعذّر تأكيد حظر الرقم. الكود ما زال مرتبطًا بالطلب.")
+    order["status"] = data["status"]
     if order.get("paid_by_voucher"):
         _release_voucher_after_supplier_cancel(order)
     for n in STORE["numbers"]:

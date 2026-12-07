@@ -6,10 +6,12 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from app.config import TEMPLATES_DIR
 from app.core.storage import STORE, refresh
+from app.services.sim5 import mentions_supplier
 from app.services.vouchers import normalize_voucher_pairs
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
 
 class CodeStatusInput(BaseModel):
     code: str = Field(min_length=3, max_length=128)
@@ -27,8 +29,14 @@ async def public_products():
     refresh()
     products=[]
     for p in STORE.get('ramzon_products', []):
-        if p.get('published') is True:
-            products.append({k:p.get(k) for k in ('id','title','description','price','image_url','url')})
+        if p.get("published") is not True:
+            continue
+        if any(mentions_supplier(p.get(key)) for key in ("title", "description", "url")):
+            continue
+        product = {key: p.get(key) for key in ("id", "title", "description", "price", "image_url", "url")}
+        if mentions_supplier(product["image_url"]):
+            product["image_url"] = None
+        products.append(product)
     return {'products': products}
 
 @router.post('/api/v1/vouchers/status')

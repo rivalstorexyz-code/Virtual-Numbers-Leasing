@@ -488,7 +488,13 @@ def _normalize_pairs(v: dict) -> list[dict]:
 # ══════════════════════════════════════════════════════════════
 # 5) App
 # ══════════════════════════════════════════════════════════════
-app = FastAPI(title="Ramzon SMS — Admin Panel", version="3.0-secure")
+app = FastAPI(
+    title="Ramzon SMS — Admin Panel",
+    version="3.0-secure",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 if STATIC_DIR.exists():
@@ -668,49 +674,7 @@ async def ramzon_delete_product(product_id:int,request:Request):
 
 @app.get("/health")
 async def health():
-    _refresh()
-    _info = _store_file_info()
-    merged_count = sum(
-        1 for v in STORE["vouchers"]
-        if len(_normalize_pairs(v)) > 1
-    )
-    used_count = sum(1 for v in STORE["vouchers"] if v.get("status") == "used")
-    out = {
-        "status": "ok",
-        "app": "admin",
-        "version": app.version,
-        "auth": "protected" if ADMIN_SECRET else "unconfigured",
-        "store_file": "hidden",
-        "store_file_exists": _info["exists"],
-        "store_kind": _info["kind"],
-        "sim5_enabled": SIM5_ENABLED,
-        "sim5_base": SIM5_BASE,
-        "catalog_cached": _SIM5_CACHE["prices"]["data"] is not None,
-        "counts": {
-            "vouchers": len(STORE["vouchers"]),
-            "merged_vouchers": merged_count,
-            "used_vouchers": used_count,
-            "customers": len(STORE["customers"]),
-            "orders": len(STORE["orders"]),
-            "popular_services": len(STORE.get("popular_services", [])),
-        },
-        "features": {
-            "multi_pair_vouchers": True,
-            "matrix_generate": True,
-            "voucher_check_endpoint": True,
-            "voucher_label": True,
-            "used_vouchers_endpoint": True,
-            "popular_services_admin": True,
-            "blocked_countries": sorted(BLOCKED_COUNTRY_SLUGS),
-            "blocked_country_codes": sorted(BLOCKED_COUNTRY_CODES),
-            "access_codes": False,
-        },
-    }
-    if _info.get("version") is not None:
-        out["store_version"] = _info["version"]
-    if _info.get("size_bytes") is not None:
-        out["store_size_bytes"] = _info["size_bytes"]
-    return out
+    return {"status": "ok", "app": "admin", "version": app.version}
 
 
 # ══════════════════════════════════════════════════════════════

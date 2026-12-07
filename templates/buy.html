@@ -434,9 +434,6 @@
           <div class="text-5xl mb-4">⚠️</div>
           <h2 class="text-xl font-bold text-red-800 mb-3">تعذّر تحميل بيانات الأرقام</h2>
           <p class="text-sm text-red-700 mb-2">{{ prices_meta.error or 'خطأ غير معروف' }}</p>
-          {% if prices_meta.error_code %}
-            <p class="text-xs text-red-500 mb-4" dir="ltr">HTTP {{ prices_meta.error_code }}</p>
-          {% endif %}
           <button onclick="refreshPrices(this)"
                   class="mt-6 bg-red-600 hover:bg-red-700 text-white font-bold px-6 py-2.5 rounded-lg text-sm transition-colors">
             🔄 إعادة المحاولة
@@ -896,6 +893,11 @@
   let selectedCountry = null, selectedService = null, currentCount = 0;
   let CURRENT_ORDER = null;
 
+  function orderHeaders(order = CURRENT_ORDER) {
+    const code = order?.voucher_code || order?.paid_by_voucher;
+    return code ? { 'X-Order-Code': code } : {};
+  }
+
   function hydrateServiceIcons(root) {
     (root||document).querySelectorAll('[data-service-icon]').forEach(el => {
       if (el.dataset.iconHydrated === '1') return;
@@ -953,12 +955,16 @@
           ✅ <b>الكود صالح!</b><br>
           💰 القيمة: $${Number(d.value).toFixed(2)}<br>
           📅 ينتهي: ${new Date(d.expires_at).toLocaleDateString('ar-EG')}
-          ${d.label ? `<br>🏷️ ${d.label}` : ''}
           ${pairsHtml}
         `;
+        if (d.label) {
+          const label = document.createElement('div');
+          label.textContent = '🏷️ ' + d.label;
+          out.append(label);
+        }
       } else {
         out.className = 'p-3 rounded-lg text-xs bg-red-50 text-red-800';
-        out.innerHTML = '❌ ' + (d.detail || 'الكود غير صالح');
+        out.textContent = '❌ ' + (d.detail || 'الكود غير صالح');
       }
     } catch (e) {
       out.className = 'p-3 rounded-lg text-xs bg-red-50 text-red-800';
@@ -1372,7 +1378,7 @@
       } else {
         showAlert('❌ ' + (d.detail || 'فشل الشراء'), 'error');
         btn.disabled = false; btn.innerHTML = original;
-        const det = (d.detail||'').toLowerCase();
+        const det = (typeof d.detail === 'string' ? d.detail : '').toLowerCase();
         if (det.includes('كود') || det.includes('voucher')) {
           const m = document.getElementById('orderVoucherMsg');
           if (m) { m.textContent = '⚠️ ' + d.detail; m.className = 'text-[11px] text-red-700 mt-1.5'; }
@@ -1564,7 +1570,7 @@
           <div class="inline-flex items-center gap-2 bg-red-50 text-red-700 border border-red-200 rounded-xl px-4 py-3 text-sm font-bold">
             ⏰ انتهى وقت الانتظار
           </div>
-          <p class="text-[11px] text-slate-400 mt-2">انتهت مدة الرقم لدى المورد. يمكنك استبدال الرقم لطلب رقم جديد.</p>
+          <p class="text-[11px] text-slate-400 mt-2">انتهت مدة استقبال الرسائل لهذا الرقم. يمكنك استبدال الرقم لطلب رقم جديد.</p>
         </div>
       `;
       document.getElementById('smsActionButtons').classList.add('hidden');
@@ -1577,6 +1583,7 @@
     smsPollingBusy = true;
     try {
       const response = await fetch(`/api/v1/orders/${encodeURIComponent(CURRENT_ORDER.id)}/check`, {
+        headers: orderHeaders(),
         method: 'GET', credentials: 'same-origin', cache: 'no-store'
       });
       if (!response.ok) {
@@ -1726,13 +1733,12 @@
 
   async function banCurrentNumber() {
     if (smsCodeReceived) return;
-    if (smsTimerInterval) { clearInterval(smsTimerInterval); smsTimerInterval = null; }
-
     if (!CURRENT_ORDER?.id) return;
     try {
-      const response = await fetch(`/api/v1/orders/${encodeURIComponent(CURRENT_ORDER.id)}/ban`, { method:'POST' });
+      const response = await fetch(`/api/v1/orders/${encodeURIComponent(CURRENT_ORDER.id)}/ban`, { method:'POST', headers: orderHeaders() });
       const data = await response.json();
       if (!response.ok) { showAlert(data.detail || 'تعذّر حظر الرقم من الخادم', 'error'); return; }
+      pauseSmsModalTimers();
       const banLabel = data.label || 'الرقم محظور';
       document.getElementById('smsWaitingState').classList.add('hidden');
       document.getElementById('smsActionButtons').classList.add('hidden');
@@ -1750,13 +1756,12 @@
 
   async function cancelCurrentNumber() {
     if (smsCodeReceived) return;
-    if (smsTimerInterval) { clearInterval(smsTimerInterval); smsTimerInterval = null; }
-
     if (!CURRENT_ORDER?.id) return;
     try {
-      const response = await fetch(`/api/v1/orders/${encodeURIComponent(CURRENT_ORDER.id)}/cancel`, { method:'POST' });
+      const response = await fetch(`/api/v1/orders/${encodeURIComponent(CURRENT_ORDER.id)}/cancel`, { method:'POST', headers: orderHeaders() });
       const data = await response.json();
       if (!response.ok) { showAlert(data.detail || 'تعذّر إلغاء الرقم من الخادم', 'error'); return; }
+      pauseSmsModalTimers();
       document.getElementById('smsWaitingState').classList.add('hidden');
       document.getElementById('smsActionButtons').classList.add('hidden');
       document.getElementById('smsChangeNumberBtn').classList.remove('hidden');
@@ -1782,6 +1787,9 @@
       return;
     }
 
+    const replaceButton = document.querySelector('#smsChangeNumberBtn button');
+    if (replaceButton.disabled) return;
+    replaceButton.disabled = true;
     showAlert('⏳ جارٍ طلب رقم جديد من نفس الدولة والخدمة...', 'info');
     try {
       const body = { country: countrySlug, service: serviceId };
@@ -1792,7 +1800,7 @@
         body: JSON.stringify(body),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.detail || 'فشل حجز رقم جديد');
+      if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'فشل حجز رقم جديد');
       CURRENT_ORDER = {
         ...d,
         voucher_code: d.paid_by_voucher || voucherCode,
@@ -1803,6 +1811,8 @@
       showAlert('✅ تم حجز رقم جديد', 'success');
     } catch (error) {
       showAlert('❌ ' + (error.message || 'تعذّر استبدال الرقم'), 'error');
+    } finally {
+      replaceButton.disabled = false;
     }
   }
 
@@ -1867,7 +1877,7 @@
     try { pending = JSON.parse(sessionStorage.getItem('ramzon_active_order') || 'null'); } catch (_) {}
     if (!pending?.id) return;
     try {
-      const response = await fetch(`/api/v1/orders/${encodeURIComponent(pending.id)}/check`, {credentials:'same-origin', cache:'no-store'});
+      const response = await fetch(`/api/v1/orders/${encodeURIComponent(pending.id)}/check`, {credentials:'same-origin', cache:'no-store', headers: orderHeaders(pending)});
       if (!response.ok) return;
       const data = await response.json();
       if (['CANCELED','CANCELLED','REFUNDED','BANNED'].includes(data.status)) {

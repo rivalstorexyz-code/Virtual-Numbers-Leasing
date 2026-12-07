@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from datetime import datetime, timezone
+from urllib.parse import unquote, urlsplit
 from typing import Any
 
 import httpx
@@ -18,6 +20,15 @@ from app.config import (
 # ══════════════════════════════════════════════════════════════
 # Blocked countries
 # ══════════════════════════════════════════════════════════════
+_SUPPLIER_REFERENCE = re.compile(r"(?:5[\s_-]*sim|sim[\s_-]*5)", re.IGNORECASE)
+_SUPPLIER_HOST = (urlsplit(SIM5_BASE).hostname or "").lower()
+
+
+def mentions_supplier(value: str | None) -> bool:
+    text = unquote(str(value or ""))
+    return bool(_SUPPLIER_REFERENCE.search(text) or (_SUPPLIER_HOST and _SUPPLIER_HOST in text.lower()))
+
+
 def is_country_blocked(slug: str, code: str = "") -> bool:
     if slug and slug.strip().lower() in BLOCKED_COUNTRY_SLUGS:
         return True
