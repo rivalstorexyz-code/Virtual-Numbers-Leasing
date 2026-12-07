@@ -161,6 +161,13 @@ async def create_order(payload: OrderCreate, request: Request):
     voucher = None
     if payload.voucher_code:
         voucher = validate_voucher(payload.voucher_code)
+        # A code already associated with an open activation must not start
+        # another purchase. This covers sequential requests only; for true
+        # cross-instance safety an atomic database reservation is required.
+        if voucher.get("status") == "reserved" or voucher.get("reserved_order_id"):
+            raise HTTPException(409, "الكود مرتبط بطلب قائم؛ افحص الطلب أو ألغِه أولًا")
+        if voucher.get("status") not in ("unused", "retry"):
+            raise HTTPException(409, "الكود ليس متاحًا لمحاولة شراء جديدة")
         if not voucher_allows(voucher, payload.country.lower(), payload.service):
             pairs_str = ", ".join(
                 f"{p['country']}/{p['service']}"
@@ -230,6 +237,18 @@ async def create_order(payload: OrderCreate, request: Request):
             status_code=400 if 400 <= e.status < 500 else 503,
             detail=f"فشل الشراء من 5SIM: {e.message}",
         )
+
+    # Only a complete activation object is a successful supplier purchase.
+    # Do NOT auto-retry or automatically call the supplier again here:
+    # the first request might have created an activation despite a bad reply.
+    if not isinstance(sim5_order, dict):
+        raise HTTPException(502, "رد 5SIM لا يحتوي بيانات حجز؛ راجع سجل المورد قبل الإعادة")
+    if not sim5_order.get("id") or not str(sim5_order.get("phone") or "").strip():
+        raise HTTPException(502, "رد 5SIM ينقصه رقم الحجز أو الهاتف؛ راجع سجل المورد قبل الإعادة")
+    if sim5_order.get("product") and str(sim5_order["product"]).lower() != str(service["id"]).lower():
+        raise HTTPException(502, "رد المورد لخدمة مختلفة؛ راجع سجل الحجز قبل الإعادة")
+    if sim5_order.get("country") and str(sim5_order["country"]).lower() != str(country["slug"]).lower():
+        raise HTTPException(502, "رد المورد لدولة مختلفة؛ راجع سجل الحجز قبل الإعادة")
 
     fivesim_cost = float(sim5_order.get("price", expected_cost))
     sale_price = calculate_sale_price(fivesim_cost)
