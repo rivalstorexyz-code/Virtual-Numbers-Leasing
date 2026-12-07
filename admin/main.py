@@ -619,6 +619,53 @@ async def admin_panel(request: Request):
     return templates.TemplateResponse(request=request, name="admin.html", context={})
 
 
+class RamzonProductIn(BaseModel):
+    title: str = Field(min_length=1,max_length=140)
+    description: str = Field(default='',max_length=800)
+    price: float = Field(ge=0,le=1000000)
+    image_url: str = Field(default='',max_length=2048)
+    url: str = Field(min_length=10,max_length=2048)
+    published: bool = True
+
+def _validate_product_urls(product: RamzonProductIn):
+    from urllib.parse import urlsplit
+    for val,required in ((product.url,True),(product.image_url,False)):
+        if not val and not required: continue
+        parsed=urlsplit(val)
+        if parsed.scheme!='https' or not parsed.netloc or parsed.username or parsed.password:
+            raise HTTPException(400,'استخدم رابط HTTPS صالحًا بدون بيانات دخول')
+
+@app.get('/api/v1/admin/store-products')
+async def ramzon_admin_products(request: Request):
+    _check_admin(request);_refresh()
+    return {'products':STORE.get('ramzon_products',[])}
+
+@app.post('/api/v1/admin/store-products')
+async def ramzon_create_product(payload: RamzonProductIn,request: Request):
+    _check_admin(request);_validate_product_urls(payload);_refresh()
+    products=STORE.setdefault('ramzon_products',[])
+    new_id=max((int(x.get('id') or 0) for x in products),default=0)+1
+    product={'id':new_id,**payload.model_dump()}
+    products.append(product);_persist_now()
+    return {'ok':True,'product':product}
+
+@app.put('/api/v1/admin/store-products/{product_id}')
+async def ramzon_update_product(product_id:int,payload:RamzonProductIn,request:Request):
+    _check_admin(request);_validate_product_urls(payload);_refresh()
+    product=next((p for p in STORE.setdefault('ramzon_products',[]) if p.get('id')==product_id),None)
+    if product is None: raise HTTPException(404,'المنتج غير موجود')
+    product.update(payload.model_dump());_persist_now()
+    return {'ok':True,'product':product}
+
+@app.delete('/api/v1/admin/store-products/{product_id}')
+async def ramzon_delete_product(product_id:int,request:Request):
+    _check_admin(request);_refresh()
+    products=STORE.setdefault('ramzon_products',[])
+    if not any(p.get('id')==product_id for p in products):raise HTTPException(404,'المنتج غير موجود')
+    STORE['ramzon_products']=[p for p in products if p.get('id')!=product_id]
+    _persist_now()
+    return {'ok':True}
+
 @app.get("/health")
 async def health():
     _refresh()
