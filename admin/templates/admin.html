@@ -558,14 +558,22 @@ function filterBlockedCountries(countries) {
 // ══════════════════════════════════════════════════════════════
 // Helpers
 // ══════════════════════════════════════════════════════════════
-function adminFetch(url, opts = {}) {
-  return fetch(url, {
+async function adminFetch(url, opts = {}) {
+  const response = await fetch(url, {
     ...opts,
+    credentials: 'same-origin',
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       ...(opts.headers || {}),
     },
   });
+  if(response.status===401){
+    document.getElementById('conn-label')?.replaceChildren(document.createTextNode('انتهت جلسة الإدارة'));
+    window.location.replace('/login?expired=1');
+    throw new Error('انتهت جلسة الإدارة؛ سجّل الدخول');
+  }
+  return response;
 }
 
 function toast(msg, type = 'info') {

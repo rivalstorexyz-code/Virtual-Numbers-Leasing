@@ -490,7 +490,7 @@ def _normalize_pairs(v: dict) -> list[dict]:
 # ══════════════════════════════════════════════════════════════
 app = FastAPI(
     title="Ramzon SMS — Admin Panel",
-    version="3.2-voucher-storage",
+    version="3.3-session-display",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -499,6 +499,16 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.middleware("http")
+async def admin_no_cache(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path in ("/", "/login", "/admin-panel") or request.url.path.startswith("/api/v1/admin/"):
+        response.headers["Cache-Control"] = "no-store, private, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Vary"] = "Cookie"
+    return response
 
 
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@virtual-num.com").strip().lower()
