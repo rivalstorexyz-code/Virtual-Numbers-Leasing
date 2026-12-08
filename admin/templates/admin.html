@@ -233,8 +233,8 @@
         <!-- إعدادات مشتركة -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
           <div>
-            <label class="text-xs font-bold text-slate-400 mb-1.5 block">القيمة ($) لكل كود</label>
-            <input type="number" id="v-value" value="5" min="1" step="0.5"
+            <label class="text-xs font-bold text-slate-400 mb-1.5 block">قيمة الكود بالدولار (متوسط المحدد)</label>
+            <input type="number" id="v-value" value="" min="0.000001" step="0.000001"
                    class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
           </div>
           <div>
@@ -464,7 +464,7 @@
             <tr class="text-slate-400 font-bold">
               <th class="px-3 py-2.5">الكود</th>
               <th class="px-3 py-2.5">الاسم</th>
-              <th class="px-3 py-2.5">القيمة</th>
+              <th class="px-3 py-2.5">قيمة الكود</th>
               <th class="px-3 py-2.5">الدولة/الخدمة</th>
               <th class="px-3 py-2.5">الحالة</th>
               <th class="px-3 py-2.5">تاريخ الإنشاء</th>
@@ -516,7 +516,7 @@
             <tr class="text-slate-400 font-bold">
               <th class="px-3 py-2.5">الكود</th>
               <th class="px-3 py-2.5">الاسم</th>
-              <th class="px-3 py-2.5">القيمة</th>
+              <th class="px-3 py-2.5">قيمة الكود</th>
               <th class="px-3 py-2.5">استُخدم على</th>
               <th class="px-3 py-2.5">تاريخ الاستخدام</th>
             </tr>
@@ -1239,6 +1239,7 @@ function updateFinancialInfo() {
     if (panel) panel.querySelectorAll('[id^="salla-fee-"]').forEach(el => el.textContent = '—');
     return;
   }
+  syncAverageCodeValueV2(pairs);
   const count = Math.max(1, parseInt(document.getElementById('v-count')?.value, 10) || 1);
   const mode = document.querySelector('input[name="gen-mode"]:checked')?.value || 'merged';
   // أرقام المورد بالدولار، وكل كود يسمح بشراء رقم واحد.
@@ -1248,13 +1249,13 @@ function updateFinancialInfo() {
   };
   let unitCosts = [];
   if (mode === 'merged' || mode === 'global') {
-    const maxCost = Math.max(0, ...pairs.map(k => Number(catalogPair(k)?.fivesim_cost || 0)));
+    const maxCost = pairs.reduce((sum,k)=>sum+Number(catalogPair(k)?.fivesim_cost||0),0)/pairs.length;
     unitCosts = Array(count).fill(maxCost);
   } else if (mode === 'groups' || mode === 'program') {
     const grouped = new Map();
     pairs.forEach(key => {const c=key.split(':')[mode==='program'?1:0];if(!grouped.has(c)) grouped.set(c,[]);grouped.get(c).push(key);});
     for(const keys of grouped.values()) {
-      const maxCost = Math.max(0,...keys.map(k=>Number(catalogPair(k)?.fivesim_cost || 0)));
+      const maxCost = keys.reduce((sum,k)=>sum+Number(catalogPair(k)?.fivesim_cost||0),0)/keys.length;
       unitCosts.push(...Array(count).fill(maxCost));
     }
   } else {
@@ -1302,7 +1303,7 @@ async function generateMatrix(btn) {
   const label = document.getElementById('v-label')?.value?.trim() || '';
   const mode = document.querySelector('input[name="gen-mode"]:checked')?.value || 'merged';
 
-  if (!value || value < 1) { toast('القيمة ≥ $1', 'error'); return; }
+  if (!Number.isFinite(value) || value <= 0) { toast('حدد الأزواج لحساب قيمة الكود', 'error'); return; }
   if (!Number.isFinite(days) || days < 0) { toast('الصلاحية ≥ يوم', 'error'); return; }
   if (!count || count < 1 || count > 1000) { toast('العدد 1-1000', 'error'); return; }
 
