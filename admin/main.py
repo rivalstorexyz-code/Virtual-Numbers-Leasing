@@ -490,7 +490,7 @@ def _normalize_pairs(v: dict) -> list[dict]:
 # ══════════════════════════════════════════════════════════════
 app = FastAPI(
     title="Ramzon SMS — Admin Panel",
-    version="3.4-used-retention",
+    version="3.5-fast-pickers",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,

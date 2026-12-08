@@ -295,33 +295,55 @@ function rangeV2(values) {
     const min=Math.min(...a), max=Math.max(...a);
     return Math.abs(max-min)<0.000001 ? riyal(min) : riyal(min)+' — '+riyal(max)
 }
-const originalCountryV2 = renderCountryPicker,
-    originalServiceV2 = renderServicePicker,
-    originalMatrixV2 = renderMatrix;
-renderCountryPicker = function() {
-    originalCountryV2();
-    document.querySelectorAll('#country-picker button').forEach(b => {
-        const c = CATALOG.countries.find(c => b.getAttribute('onclick').includes("'" + c.slug + "'"));
-        if (c) {
-            b.querySelector('span').innerHTML = flagV2(c);
-            if (MATRIX.selectedServices.size) b.insertAdjacentHTML('beforeend', '<small>' + rangeV2(c.services.filter(s => MATRIX.selectedServices.has(s.id))) + '</small>')
+// Rebuild indexes only when a refreshed catalog replaces its countries array.
+let PICKER_INDEX_V2 = null;
+function pickerIndexV2() {
+    const source=CATALOG.countries||[];
+    if(PICKER_INDEX_V2?.source===source) return PICKER_INDEX_V2;
+    const countries=new Map(), services=new Map(), meta=new Map(), allPairs=[];
+    for(const c of source){
+        countries.set(c.slug,c);const byId=new Map();services.set(c.slug,byId);
+        for(const s of c.services||[]){byId.set(s.id,s);
+            if(!meta.has(s.id))meta.set(s.id,{id:s.id,name:s.name,icon:s.icon,availableIn:0,totalCount:0,prices:[]});
+            const m=meta.get(s.id);if(s.available){m.availableIn++;m.totalCount+=Number(s.count||0);m.prices.push(s);allPairs.push(c.slug+':'+s.id)}
         }
-    })
+    }
+    return PICKER_INDEX_V2={source,countries,services,meta,allPairs};
+}
+findServiceMeta=function(id){return pickerIndexV2().meta.get(id)||null};
+const originalMatrixV2=renderMatrix;
+renderCountryPicker=function(){
+    const el=document.getElementById('country-picker');if(!el)return;
+    const index=pickerIndexV2(),q=MATRIX.countrySearch.toLowerCase(),top=el.scrollTop;
+    const countries=index.source.filter(c=>!q||c.name.toLowerCase().includes(q)||c.slug.toLowerCase().includes(q)||(c.code||'').toLowerCase().includes(q));
+    el.innerHTML=countries.map(c=>{
+        const selected=MATRIX.selectedCountries.has(c.slug);
+        const prices=[...MATRIX.selectedServices].map(id=>index.services.get(c.slug)?.get(id));
+        return `<button type="button" onclick="toggleCountryPick('${escapeHtml(c.slug)}')" class="flex items-center gap-1.5 p-2 rounded-lg border-2 text-right transition-all ${selected?'border-blue-500 bg-blue-500/10':'border-slate-700 hover:border-slate-500 bg-slate-900/30'}"><span class="text-sm">${flagV2(c)}</span><span class="text-[11px] font-bold truncate flex-1">${escapeHtml(c.name)}</span>${selected?'<span class="text-emerald-400 text-xs">✓</span>':''}${prices.length?'<small>'+rangeV2(prices)+'</small>':''}</button>`;
+    }).join('')||'<p class="col-span-full text-center text-slate-500">لا نتائج</p>';
+    el.scrollTop=top;document.getElementById('selected-countries-count').textContent=MATRIX.selectedCountries.size;
 };
-renderServicePicker = function() {
-    if (!MATRIX.selectedCountries.size) {
-        const saved = MATRIX.selectedCountries;
-        MATRIX.selectedCountries = new Set(CATALOG.countries.map(c => c.slug));
-        originalServiceV2();
-        MATRIX.selectedCountries = saved
-    } else originalServiceV2();
-    document.querySelectorAll('#service-picker button').forEach(b => {
-        const s = [...CATALOG.countries.flatMap(c => c.services)].find(s => b.getAttribute('onclick').includes("'" + s.id + "'"));
-        if (s) {
-            b.querySelector('span').innerHTML = logoV2(s.id);
-            b.insertAdjacentHTML('beforeend', '<small>' + rangeV2(CATALOG.countries.filter(c => MATRIX.selectedCountries.has(c.slug)).map(c => c.services.find(x => x.id === s.id))) + '</small>')
+renderServicePicker=function(){
+    const el=document.getElementById('service-picker');if(!el)return;
+    const index=pickerIndexV2(),q=MATRIX.serviceSearch.toLowerCase(),top=el.scrollTop;
+    let source=index.meta;
+    if(MATRIX.selectedCountries.size){
+        source=new Map();
+        for(const slug of MATRIX.selectedCountries){
+            for(const s of index.services.get(slug)?.values()||[]){
+                if(!source.has(s.id))source.set(s.id,{id:s.id,name:s.name,availableIn:0,totalCount:0,prices:[]});
+                const m=source.get(s.id);if(s.available){m.availableIn++;m.totalCount+=Number(s.count||0);m.prices.push(s)}
+            }
         }
-    })
+    }
+    const priority=['whatsapp','telegram','facebook','google','instagram','tiktok','twitter','apple','discord'];
+    const rank=id=>{const n=priority.indexOf(id);return n<0?999:n};
+    const services=[...source.values()].filter(s=>!q||s.name.toLowerCase().includes(q)||s.id.toLowerCase().includes(q)).sort((a,b)=>rank(a.id)-rank(b.id)||b.totalCount-a.totalCount);
+    el.innerHTML=services.map(s=>{
+        const selected=MATRIX.selectedServices.has(s.id);
+        return `<button type="button" onclick="toggleServicePick('${escapeHtml(s.id)}')" class="flex items-center gap-1.5 p-2 rounded-lg border-2 text-right transition-all ${selected?'border-purple-500 bg-purple-500/10':'border-slate-700 hover:border-slate-500 bg-slate-900/30'}"><span class="text-sm">${logoV2(s.id)}</span><div class="flex-1 min-w-0"><div class="text-[11px] font-bold truncate">${escapeHtml(s.name)}</div><div class="text-[9px] text-slate-500">${s.availableIn}/${MATRIX.selectedCountries.size||index.source.length} دولة</div></div>${selected?'<span class="text-emerald-400 text-xs">✓</span>':''}<small>${rangeV2(s.prices)}</small></button>`;
+    }).join('')||'<p class="col-span-full text-center text-slate-500">لا نتائج</p>';
+    el.scrollTop=top;document.getElementById('selected-services-count').textContent=MATRIX.selectedServices.size;
 };
 
 function axisV2(country, service, checked) {
