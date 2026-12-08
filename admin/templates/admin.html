@@ -231,12 +231,14 @@
         </div>
 
         <!-- إعدادات مشتركة -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
           <div>
-            <label class="text-xs font-bold text-slate-400 mb-1.5 block">قيمة الكود بالدولار (متوسط المحدد)</label>
-            <input type="number" id="v-value" value="" min="0.000001" step="0.000001"
+            <label class="text-xs font-bold text-slate-400 mb-1.5 block">متوسط قيمة الكود (ريال)</label>
+            <input type="number" id="v-value" value="" min="0.01" step="0.01"
                    class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
           </div>
+            <div><label for="salla-sale-price" class="block text-xs text-slate-300 mb-1">قيمة بيع الكود (ريال)</label>
+              <input id="salla-sale-price" type="number" step="0.01" min="0" placeholder="مثال: 8.00" class="w-full bg-slate-950 border border-slate-600 rounded-lg px-3 py-2 text-sm" aria-describedby="salla-price-info"></div>
           <div>
             <label class="text-xs font-bold text-slate-400 mb-1.5 block">الصلاحية بالأيام (0 = بدون انتهاء)</label>
             <input type="number" id="v-days" value="0" min="0" max="365"
@@ -247,6 +249,7 @@
             <input type="number" id="v-count" value="1" min="1" max="1000"
                    class="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-xl focus:border-amber-500 outline-none text-sm">
           </div>
+
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
@@ -266,8 +269,6 @@
         <div class="border border-amber-500/30 rounded-xl p-4 mb-3 bg-slate-900/50 space-y-3" id="salla-pricing-panel">
           <h3 class="text-sm font-black text-amber-300">💳 تسعير سلة ورسوم بوابة الدفع</h3>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <div><label for="salla-sale-price" class="block text-xs text-slate-300 mb-1">سعر البيع في سلة (ر.س لكل كود)</label>
-              <input id="salla-sale-price" type="number" step="0.01" min="0" placeholder="مثال: 8.00" class="w-full bg-slate-950 border border-slate-600 rounded-lg px-3 py-2 text-sm" aria-describedby="salla-price-info"></div>
             <div><label for="salla-payment-method" class="block text-xs text-slate-300 mb-1">بوابة الدفع</label>
               <select id="salla-payment-method" class="w-full bg-slate-950 border border-slate-600 rounded-lg px-3 py-2 text-sm">
                 <option value="mada">مدى — 1% + 1 ريال</option><option value="visa">فيزا — 2.2% + 1 ريال</option><option value="apple">أبل باي — 2.2% + 1 ريال</option><option value="stc">STC Pay — 1.70% دون رسم ثابت</option>
@@ -1296,7 +1297,7 @@ function updateFinancialInfo() {
 // Generate Matrix
 // ══════════════════════════════════════════════════════════════
 async function generateMatrix(btn) {
-  const value = parseFloat(document.getElementById('v-value').value);
+  const value = parseFloat(document.getElementById('v-value').value) / EXCHANGE_FACTOR;
   const days = parseInt(document.getElementById('v-days').value, 10);
   const count = parseInt(document.getElementById('v-count').value, 10);
   const note = document.getElementById('v-note').value;

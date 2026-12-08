@@ -37,15 +37,15 @@ let AVERAGE_CODE_SELECTION_V2 = null;
 function syncAverageCodeValueV2(pairs){
     const index=pickerIndexV2(),mode=document.querySelector('[name=gen-mode]:checked')?.value;
     const signature=mode==='global'?'global':pairs.join('|');
-    if(AVERAGE_CODE_SELECTION_V2?.source===index.source&&AVERAGE_CODE_SELECTION_V2.signature===signature)return;
+    if(AVERAGE_CODE_SELECTION_V2?.source===index.source&&AVERAGE_CODE_SELECTION_V2.signature===signature&&AVERAGE_CODE_SELECTION_V2.fx===EXCHANGE_FACTOR)return;
     const prices=pairs.map(k=>{const [c,s]=k.split(':');return index.services.get(c)?.get(s)}).filter(s=>s?.available&&Number(s.cost)>0).map(s=>Number(s.cost));
     if(!prices.length)return;
     const average=prices.reduce((a,b)=>a+b,0)/prices.length;
-    document.getElementById('v-value').value=String(Number(average.toFixed(6)));
+    document.getElementById('v-value').value=(average*EXCHANGE_FACTOR).toFixed(2);
     let hint=document.getElementById('code-average-hint');
     if(!hint){hint=document.createElement('small');hint.id='code-average-hint';hint.className='block text-xs text-amber-300 mt-1';document.getElementById('v-value').after(hint)}
-    hint.textContent='يعادل '+riyal(average)+' — متوسط أسعار الأزواج المحددة؛ يمكن رفعه لتغطية الأزواج الأعلى سعرًا';
-    AVERAGE_CODE_SELECTION_V2={source:index.source,signature};
+    hint.textContent='متوسط أسعار الأزواج المحددة بالريال؛ يمكنك تعديله';
+    AVERAGE_CODE_SELECTION_V2={source:index.source,signature,fx:EXCHANGE_FACTOR};
 }
 
 function economicsV2(v) {
@@ -225,7 +225,7 @@ async function deleteProductV2(id) {
 function generationSettingsV2() {
     return {
         mode: document.querySelector('[name=gen-mode]:checked').value,
-        value: Number(document.getElementById('v-value').value),
+        value: Number(document.getElementById('v-value').value) / EXCHANGE_FACTOR,
         expires_days: Number(document.getElementById('v-days').value),
         pairs: document.querySelector('[name=gen-mode]:checked').value === 'global' ? CATALOG.countries.flatMap(c => c.services.filter(s => s.available).map(s => c.slug + ':' + s.id)) : [...MATRIX.selectedPairs],
         payment_method: document.getElementById('salla-payment-method').value
@@ -238,9 +238,9 @@ function applyProductV2() {
     document.getElementById('v-label').value = p.title;
     document.getElementById('salla-sale-price').value = p.price;
     const g = p.generation;
-    if (!g?.mode) return toast('احفظ إعدادات توليد لهذا المنتج من صفحة المنتجات', 'warning');
+    if (!g?.mode) {updateFinancialInfo();return toast('احفظ إعدادات توليد لهذا المنتج من صفحة المنتجات', 'warning');}
     document.querySelector('[name=gen-mode][value="' + g.mode + '"]').checked = true;
-    document.getElementById('v-value').value = g.value;
+    document.getElementById('v-value').value = (Number(g.value||0)*EXCHANGE_FACTOR).toFixed(2);
     document.getElementById('v-days').value = g.expires_days || 0;
     MATRIX.selectedPairs = new Set(g.pairs || []);
     MATRIX.selectedCountries = new Set([...MATRIX.selectedPairs].map(k => k.split(':')[0]));
