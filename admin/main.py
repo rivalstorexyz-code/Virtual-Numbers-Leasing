@@ -490,7 +490,7 @@ def _normalize_pairs(v: dict) -> list[dict]:
 # ══════════════════════════════════════════════════════════════
 app = FastAPI(
     title="Ramzon SMS — Admin Panel",
-    version="3.1-dashboard-layout",
+    version="3.2-voucher-storage",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -1062,7 +1062,6 @@ async def admin_generate_vouchers_matrix(
             allowed_pairs=pairs_dict,
             batch_id=f"{master_batch_id}_merged",
         )
-        _persist_now()
         created_all.extend(created)
 
         pairs_desc = ", ".join(f"{p['country']}/{p['service']}" for p in pairs_dict)
@@ -1099,7 +1098,6 @@ async def admin_generate_vouchers_matrix(
                 allowed_pairs=pairs_dict,
                 batch_id=f"{master_batch_id}_g{g_idx + 1}",
             )
-            _persist_now()
             created_all.extend(created)
 
             pairs_desc = ", ".join(f"{p['country']}/{p['service']}" for p in pairs_dict)
@@ -1131,7 +1129,6 @@ async def admin_generate_vouchers_matrix(
                 service=p.service,
                 batch_id=f"{master_batch_id}_p{p_idx + 1}",
             )
-            _persist_now()
             created_all.extend(created)
 
             response_batches.append({
@@ -1159,7 +1156,17 @@ async def admin_generate_vouchers_matrix(
         voucher["gateway_fee_estimate_sar"] = round((payload.sale_price_sar*rate + (fixed if payload.sale_price_sar else 0))*1.15,4)
         prices = [float(price_index[(pair["country"],pair["service"])]) for pair in _normalize_pairs(voucher) if price_index.get((pair["country"],pair["service"])) is not None]
         voucher["supplier_estimate_usd"] = max(prices) if prices else None
-    _persist_now()
+    try:
+        _persist_now()
+        stored = reload_from_disk()
+        saved_codes = {v['code'] for v in stored.get('vouchers', [])}
+        if any(v['code'] not in saved_codes for v in created_all):
+            raise RuntimeError('Generated voucher read-back failed')
+        STORE.clear()
+        STORE.update(stored)
+    except Exception:
+        _refresh()
+        raise HTTPException(503, 'تعذّر تأكيد حفظ الأكواد؛ حدّث الصفحة وحاول مجددًا')
     return {
         "ok": True,
         "mode": mode,
