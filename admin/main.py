@@ -490,7 +490,7 @@ def _normalize_pairs(v: dict) -> list[dict]:
 # ══════════════════════════════════════════════════════════════
 app = FastAPI(
     title="Ramzon SMS — Admin Panel",
-    version="3.0-secure",
+    version="3.1-dashboard-layout",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -1425,3 +1425,4 @@ async def wallet_deposit(payload: WalletDepositIn, request: Request):
 async def report_data(request: Request):
     _check_admin(request); _refresh()
     return {"vouchers": STORE["vouchers"], "wallet": STORE.get("wallet_snapshots", []), "deposits": STORE.get("wallet_deposits", [])}
+
