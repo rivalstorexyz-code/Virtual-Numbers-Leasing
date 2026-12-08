@@ -422,7 +422,7 @@ def _create_vouchers_batch(
     if not batch_id:
         batch_id = f"batch_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
     now = datetime.now(timezone.utc)
-    expires = now + timedelta(days=expires_days)
+    expires = now + timedelta(days=expires_days) if expires_days else None
 
     pairs: list[dict] = []
     if allowed_pairs:
@@ -461,7 +461,7 @@ def _create_vouchers_batch(
             "service": single["service"] if single else (service or None),
             "allowed_pairs": pairs,
             "created_at": now.isoformat(),
-            "expires_at": expires.isoformat(),
+            "expires_at": expires.isoformat() if expires else None,
             "used_by": None,
             "used_at": None,
             "used_on": None,
@@ -549,7 +549,7 @@ class AllowedPair(BaseModel):
 class VoucherBatchCreate(BaseModel):
     count: int = Field(..., ge=1, le=1000)
     value: float = Field(..., ge=1)
-    expires_days: int = Field(30, ge=1, le=365)
+    expires_days: int = Field(0, ge=0, le=365)
     note: str = ""
     label: str = ""
     country: str = ""
@@ -565,7 +565,7 @@ class VoucherPair(BaseModel):
 
 class VoucherMultiCreate(BaseModel):
     value: float = Field(..., ge=1)
-    expires_days: int = Field(30, ge=1, le=365)
+    expires_days: int = Field(0, ge=0, le=365)
     note: str = ""
     label: str = ""
     pairs: list[VoucherPair] = Field(default_factory=list)
@@ -588,9 +588,12 @@ class MatrixGenerateRequest(BaseModel):
       - separate: كود منفصل لكل زوج في pairs
     """
     value: float = Field(..., ge=1)
-    expires_days: int = Field(30, ge=1, le=365)
+    expires_days: int = Field(0, ge=0, le=365)
     note: str = ""
     label: str = ""
+    sale_price_sar: float = Field(0, ge=0, le=1000000)
+    exchange_rate: float = Field(3.95, gt=0, le=100)
+    payment_method: str = "mada"
     mode: str = "merged"
     count: int = Field(1, ge=1, le=1000)
     pairs: list[AllowedPair] = Field(default_factory=list)
@@ -629,14 +632,19 @@ class RamzonProductIn(BaseModel):
     title: str = Field(min_length=1,max_length=140)
     description: str = Field(default='',max_length=800)
     price: float = Field(ge=0,le=1000000)
-    image_url: str = Field(default='',max_length=2048)
+    image_url: str = Field(default='',max_length=2000000)
     url: str = Field(min_length=10,max_length=2048)
     published: bool = True
+    generation: dict = Field(default_factory=dict)
 
 def _validate_product_urls(product: RamzonProductIn):
     from urllib.parse import urlsplit
     for val,required in ((product.url,True),(product.image_url,False)):
         if not val and not required: continue
+        if not required and val.startswith(('data:image/png;base64,','data:image/jpeg;base64,','data:image/webp;base64,')):
+            try: base64.b64decode(val.split(',',1)[1],validate=True)
+            except Exception: raise HTTPException(400,'ملف صورة غير صالح')
+            continue
         parsed=urlsplit(val)
         if parsed.scheme!='https' or not parsed.netloc or parsed.username or parsed.password:
             raise HTTPException(400,'استخدم رابط HTTPS صالحًا بدون بيانات دخول')
@@ -746,6 +754,12 @@ async def admin_sim5_profile(request: Request):
         p = await _sim5_get("/user/profile", auth=True)
     except Sim5Error as e:
         raise HTTPException(e.status or 503, e.message)
+    _refresh()
+    snapshots = STORE.setdefault("wallet_snapshots", [])
+    now = datetime.now(timezone.utc).isoformat()
+    if not snapshots or snapshots[-1].get("balance") != p.get("balance") or snapshots[-1].get("at", "")[:10] != now[:10]:
+        snapshots.append({"at": now, "balance": p.get("balance")})
+        _persist_now()
     return {
         "ok": True,
         "balance": p.get("balance"),
@@ -1022,7 +1036,12 @@ async def admin_generate_vouchers_matrix(
     _check_admin(request)
     _refresh()
 
+    catalog_snapshot = await build_live_catalog()
+    _refresh()
     mode = (payload.mode or "merged").lower()
+    quantity = payload.count * (len(payload.groups) if mode == 'groups' else len(payload.pairs) if mode == 'separate' else 1)
+    if quantity < 1 or quantity > 1000:
+        raise HTTPException(400, 'العدد الإجمالي يجب أن يكون بين 1 و1000 كود')
     created_all: list[dict] = []
     response_batches: list[dict] = []
 
@@ -1069,7 +1088,7 @@ async def admin_generate_vouchers_matrix(
             if not pairs_dict:
                 continue
 
-            group_label = group.label or payload.label or f"مجموعة {g_idx + 1}"
+            group_label = payload.label or group.label or f"مجموعة {g_idx + 1}"
 
             created = _create_vouchers_batch(
                 count=payload.count,
@@ -1132,6 +1151,15 @@ async def admin_generate_vouchers_matrix(
             f"mode غير مدعوم: {mode}. استخدم merged/groups/separate",
         )
 
+    rate, fixed = {"mada":(.01,1),"visa":(.022,1),"apple":(.022,1),"stc":(.017,0)}.get(payload.payment_method,(.01,1))
+    price_index = {(c["slug"],s["id"]):s.get("fivesim_cost") for c in catalog_snapshot.get("countries",[]) for s in c.get("services",[])}
+    for voucher in created_all:
+        voucher["sale_price_sar"] = payload.sale_price_sar
+        voucher["exchange_rate"] = payload.exchange_rate
+        voucher["gateway_fee_estimate_sar"] = round((payload.sale_price_sar*rate + (fixed if payload.sale_price_sar else 0))*1.15,4)
+        prices = [float(price_index[(pair["country"],pair["service"])]) for pair in _normalize_pairs(voucher) if price_index.get((pair["country"],pair["service"])) is not None]
+        voucher["supplier_estimate_usd"] = max(prices) if prices else None
+    _persist_now()
     return {
         "ok": True,
         "mode": mode,
@@ -1378,3 +1406,22 @@ async def _shutdown_save():
             print(f"[admin] 💾 تم حفظ store ونسخ احتياطي: {result}")
     except Exception as e:
         print(f"[admin] ⚠️  فشل الحفظ عند الإغلاق: {type(e).__name__}: {e}")
+
+class WalletDepositIn(BaseModel):
+    amount_usd: float = Field(gt=0, le=1000000)
+    date: str
+
+@app.post("/api/v1/admin/wallet-deposits")
+async def wallet_deposit(payload: WalletDepositIn, request: Request):
+    _check_admin(request)
+    try: datetime.fromisoformat(payload.date)
+    except ValueError: raise HTTPException(400, "تاريخ غير صالح")
+    _refresh()
+    STORE.setdefault("wallet_deposits", []).append(payload.model_dump())
+    _persist_now()
+    return {"ok": True}
+
+@app.get("/api/v1/admin/report-data")
+async def report_data(request: Request):
+    _check_admin(request); _refresh()
+    return {"vouchers": STORE["vouchers"], "wallet": STORE.get("wallet_snapshots", []), "deposits": STORE.get("wallet_deposits", [])}

@@ -1,0 +1,475 @@
+let PRODUCTS_V2 = [],
+    REPORT_V2 = {
+        vouchers: [],
+        wallet: [],
+        deposits: []
+    };
+const monthV2 = d => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Riyadh',
+    year: 'numeric',
+    month: '2-digit'
+}).format(new Date(d || Date.now())).replace('/', '-');
+const currentMonthV2 = () => {
+    const p = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Riyadh',
+        year: 'numeric',
+        month: '2-digit'
+    }).formatToParts(new Date());
+    return p.find(x => x.type === 'year').value + '-' + p.find(x => x.type === 'month').value
+};
+
+function dateV2(d) {
+    if (!d) return '';
+    return new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Riyadh'
+    }).format(new Date(d)).slice(0, 10)
+}
+
+function sarV2(n) {
+    return n == null ? 'غير مسجل' : Number(n).toFixed(2) + ' ر.س'
+}
+
+function cardsV2(items) {
+    return '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + items.map(([k, v]) => '<div class="p-3 bg-slate-800 border border-slate-700 rounded-xl"><small>' + escapeHtml(k) + '</small><div class="text-xl text-amber-300">' + escapeHtml(v) + '</div></div>').join('') + '</div>'
+}
+
+function economicsV2(v) {
+    const fx = v.exchange_rate || EXCHANGE_FACTOR;
+    const sale = v.sale_price_sar ?? null;
+    const cost = v.supplier_actual_usd ?? v.supplier_estimate_usd;
+    const fee = v.gateway_fee_actual_sar ?? v.gateway_fee_estimate_sar;
+    return {
+        sale,
+        cost: cost == null || fee == null ? null : cost * fx + fee,
+        estimated: v.supplier_actual_usd == null || v.gateway_fee_actual_sar == null
+    }
+}
+
+function totalsV2(vs) {
+    let sales = 0,
+        costs = 0,
+        missing = 0;
+    vs.forEach(v => {
+        const e = economicsV2(v);
+        if (e.sale == null || e.cost == null) missing++;
+        else {
+            sales += e.sale;
+            costs += e.cost
+        }
+    });
+    return [
+        ['عدد الأكواد', String(vs.length)],
+        ['قيمة مبيعات الأكواد', sarV2(sales)],
+        ['التكاليف (تتضمن تقديرات)', sarV2(costs)],
+        ['الصافي التقديري', sarV2(sales - costs)],
+        ['أكواد بياناتها المالية ناقصة', String(missing)]
+    ]
+}
+
+function navV2(key, title, content) {
+    const b = document.createElement('button');
+    b.className = 'ramzon-nav-item';
+    b.textContent = title;
+    b.dataset.page = key;
+    b.onclick = () => showAdminPage(key);
+    document.getElementById('ramzon-nav').append(b);
+    const sec = document.createElement('section');
+    sec.id = 'ramzon-' + key;
+    sec.className = 'ramzon-page hidden space-y-4';
+    sec.innerHTML = '<h2 class="text-xl font-bold">' + title + '</h2>' + content;
+    document.getElementById('ramzon-main').append(sec)
+}
+async function refreshReportV2() {
+    try {
+        const r = await adminFetch('/api/v1/admin/report-data');
+        if (!r.ok) throw Error();
+        REPORT_V2 = await r.json();
+        renderReportsV2();
+        renderCodesV2();
+        renderSalesRankingV2()
+    } catch {
+        toast('تعذّر تحميل التقارير', 'error')
+    }
+}
+
+function chartV2(rows, title) {
+    if (!rows.length) return '<p>' + title + ': لا توجد بيانات مسجلة لهذه الفترة</p>';
+    const max = Math.max(1, ...rows.map(x => x[1]));
+    const pts = rows.map(([d, v], i) => [55 + i * 620 / Math.max(1, rows.length - 1), 220 - v / max * 180]);
+    return '<figure class="bg-slate-800 p-4 rounded-xl"><figcaption>' + title + '</figcaption><svg role="img" aria-label="' + title + '" viewBox="0 0 720 270" style="width:100%;direction:ltr"><path d="M55 30V220H685" stroke="#94a3b8" fill="none"/><text x="5" y="35" fill="white" font-size="12">' + max.toFixed(1) + '</text><text x="25" y="220" fill="white">0</text><polyline points="' + pts.map(p => p.join(',')).join(' ') + '" stroke="#34d399" stroke-width="3" fill="none"/>' + pts.map((p, i) => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4" fill="#facc15"><title>' + rows[i][0] + ': ' + rows[i][1].toFixed(2) + '</title></circle>').join('') + '<text x="55" y="245" fill="white" font-size="12">' + rows[0][0] + '</text><text x="600" y="245" fill="white" font-size="12">' + rows.at(-1)[0] + '</text><text x="350" y="265" fill="white" font-size="12">الأيام</text></svg></figure>'
+}
+
+function renderReportsV2() {
+    const from = document.getElementById('report-from').value,
+        to = document.getElementById('report-to').value,
+        q = document.getElementById('report-search').value.trim().toLowerCase();
+    const within = d => {
+        const x = dateV2(d);
+        return x && x >= from && x <= to
+    };
+    const vs = REPORT_V2.vouchers.filter(v => ['used', 'retry'].includes(v.status) && within(v.used_at || v.last_failure_at || v.status_updated_at) && (!q || (v.label || '').toLowerCase().includes(q) || (v.code || '').toLowerCase().includes(q)));
+    const days = {};
+    if (from && to) {
+        const cursor = new Date(from + 'T00:00:00Z'),
+            end = new Date(to + 'T00:00:00Z');
+        for (let i = 0; cursor <= end && i < 3660; i++, cursor.setUTCDate(cursor.getUTCDate() + 1)) days[cursor.toISOString().slice(0, 10)] = 0;
+    }
+    vs.filter(v => v.status === 'used').forEach(v => {
+        const d = dateV2(v.used_at);
+        days[d] = (days[d] || 0) + 1
+    });
+    const deposits = REPORT_V2.deposits.filter(x => within(x.date)).reduce((n, x) => n + x.amount_usd, 0);
+    const wallet = REPORT_V2.wallet.filter(x => within(x.at));
+    document.getElementById('report-body').innerHTML = cardsV2([...totalsV2(vs), ['الشحن المسجل في الفترة', riyal(deposits)],
+        ['آخر رصيد مرصود', REPORT_V2.wallet.length ? riyal(REPORT_V2.wallet.at(-1).balance) : 'غير مسجل']
+    ]) + '<p class="text-xs text-slate-400">المبيعات محسوبة بسعر الكود المحفوظ وليست تأكيد دفع من سلة. الرسوم تقديرية ما لم تُسجّل فعليًا. تاريخ الرصيد يبدأ من تسجيل القراءات؛ الشحن يسجّل من إيصالك.</p>' + chartV2(wallet.map(x => [dateV2(x.at), Number(x.balance) * EXCHANGE_FACTOR]), 'رصيد المحفظة بالريال') + chartV2(Object.entries(days).sort(), 'استخدام الأكواد') + cardsV2(Object.entries(vs.reduce((a, v) => {
+        const k = v.label || 'بدون اسم';
+        a[k] = (a[k] || 0) + 1;
+        return a
+    }, {})).map(([k, n]) => [k, String(n) + ' طلب']))
+}
+async function depositV2() {
+    const amount = Number(document.getElementById('deposit-amount').value),
+        date = document.getElementById('deposit-date').value;
+    if (!(amount > 0) || !date) return toast('أدخل مبلغًا وتاريخًا', 'error');
+    const r = await adminFetch('/api/v1/admin/wallet-deposits', {
+        method: 'POST',
+        body: JSON.stringify({
+            amount_usd: amount,
+            date
+        })
+    });
+    if (r.ok) {
+        toast('تم تسجيل الشحن', 'success');
+        refreshReportV2()
+    } else toast('تعذر حفظ الشحن', 'error')
+}
+
+function renderCodesV2() {
+    const all = REPORT_V2.vouchers;
+    const inventory = all.filter(v => v.status === 'unused');
+    document.getElementById('inventory-v2').innerHTML = cardsV2(totalsV2(inventory).map(([k, v]) => [k.replace('قيمة مبيعات الأكواد', 'قيمة بيع المخزون التقديرية').replace('الصافي التقديري', 'الربح المتوقع'), v]));
+    const month = document.getElementById('used-month-v2').value;
+    const vs = all.filter(v => ['used', 'retry'].includes(v.status) && dateV2(v.used_at || v.last_failure_at || v.status_updated_at).startsWith(month));
+    USED_VOUCHERS = vs;
+    document.getElementById('used-summary').innerHTML = cardsV2(totalsV2(vs));
+    renderUsedVouchers()
+}
+async function productsV2() {
+    const r = await adminFetch('/api/v1/admin/store-products');
+    if (!r.ok) return;
+    PRODUCTS_V2 = (await r.json()).products;
+    document.getElementById('product-list-v2').innerHTML = PRODUCTS_V2.map(p => '<article class="p-3 border border-slate-600 rounded-xl">' + (p.image_url ? '<img src="' + escapeHtml(p.image_url) + '" alt="" style="height:120px;max-width:100%;object-fit:contain">' : '') + '<b>' + escapeHtml(p.title) + '</b><p>' + sarV2(p.price) + '</p><a target="_blank" rel="noopener" href="' + escapeHtml(p.url) + '">شراء من سلة</a><button class="m-3" onclick="editProductV2(' + p.id + ')">تعديل</button><button onclick="deleteProductV2(' + p.id + ')">حذف</button></article>').join('');
+    document.getElementById('generation-product-v2').innerHTML = '<option value="">اختر المنتج</option>' + PRODUCTS_V2.map(p => '<option value="' + p.id + '">' + escapeHtml(p.title) + '</option>').join('');
+    document.getElementById('names-v2').innerHTML = PRODUCTS_V2.map(p => '<option value="' + escapeHtml(p.title) + '">').join('')
+}
+
+function editProductV2(id) {
+    const p = PRODUCTS_V2.find(p => p.id === id);
+    document.getElementById('product-id-v2').value = id;
+    for (const k of ['title', 'price', 'url', 'image_url']) document.getElementById('product-' + k + '-v2').value = p[k] || ''
+}
+async function saveProductV2() {
+    const body = {};
+    for (const k of ['title', 'price', 'url', 'image_url']) body[k] = document.getElementById('product-' + k + '-v2').value;
+    body.price = Number(body.price);
+    const id = document.getElementById('product-id-v2').value;
+    const old = PRODUCTS_V2.find(p => p.id == id);
+    if (old) Object.assign(body, {
+        generation: old.generation,
+        description: old.description,
+        published: old.published
+    });
+    if (document.getElementById('save-scope-v2').checked) body.generation = generationSettingsV2();
+    const r = await adminFetch('/api/v1/admin/store-products' + (id ? '/' + id : ''), {
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(body)
+    });
+    if (r.ok) {
+        document.getElementById('product-id-v2').value = '';
+        toast('تم حفظ المنتج', 'success');
+        productsV2()
+    } else toast('راجع العنوان والسعر وروابط HTTPS', 'error')
+}
+async function deleteProductV2(id) {
+    if (!confirm('حذف المنتج؟')) return;
+    const r = await adminFetch('/api/v1/admin/store-products/' + id, {
+        method: 'DELETE'
+    });
+    if (r.ok) productsV2();
+    else toast('تعذر الحذف', 'error')
+}
+
+function generationSettingsV2() {
+    return {
+        mode: document.querySelector('[name=gen-mode]:checked').value,
+        value: Number(document.getElementById('v-value').value),
+        expires_days: Number(document.getElementById('v-days').value),
+        pairs: document.querySelector('[name=gen-mode]:checked').value === 'global' ? CATALOG.countries.flatMap(c => c.services.filter(s => s.available).map(s => c.slug + ':' + s.id)) : [...MATRIX.selectedPairs],
+        payment_method: document.getElementById('salla-payment-method').value
+    }
+}
+
+function applyProductV2() {
+    const p = PRODUCTS_V2.find(p => p.id == document.getElementById('generation-product-v2').value);
+    if (!p) return;
+    document.getElementById('v-label').value = p.title;
+    document.getElementById('salla-sale-price').value = p.price;
+    const g = p.generation;
+    if (!g?.mode) return toast('احفظ إعدادات توليد لهذا المنتج من صفحة المنتجات', 'warning');
+    document.querySelector('[name=gen-mode][value="' + g.mode + '"]').checked = true;
+    document.getElementById('v-value').value = g.value;
+    document.getElementById('v-days').value = g.expires_days || 0;
+    MATRIX.selectedPairs = new Set(g.pairs || []);
+    MATRIX.selectedCountries = new Set([...MATRIX.selectedPairs].map(k => k.split(':')[0]));
+    MATRIX.selectedServices = new Set([...MATRIX.selectedPairs].map(k => k.split(':')[1]));
+    document.getElementById('salla-payment-method').value = g.payment_method || 'mada';
+    renderCountryPicker();
+    renderServicePicker();
+    renderMatrix();
+    onModeChange()
+}
+
+function renderSalesRankingV2() {
+    const out = document.getElementById('sales-ranking-v2');
+    if (!out) return;
+    const counts = {};
+    REPORT_V2.vouchers.filter(v => v.status === 'used').forEach(v => {
+        if (v.used_on?.country && v.used_on?.service) {
+            const k = v.used_on.country + ':' + v.used_on.service;
+            counts[k] = (counts[k] || 0) + 1
+        }
+    });
+    out.innerHTML = '<p>الأكثر استخدامًا عندنا — اختر لإضافته لواجهة العملاء</p>' + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => {
+        const [c, s] = k.split(':');
+        const country = CATALOG.countries.find(x => x.slug === c);
+        return '<button class="border border-slate-600 rounded-lg p-3 m-1" data-pair="' + escapeHtml(k) + '">' + flagV2(country || {}) + ' ' + escapeHtml(country?.name || c) + ' — ' + logoV2(s) + ' ' + escapeHtml(findServiceMeta(s)?.name || s) + ' · ' + n + ' مبيعات</button>'
+    }).join('');
+    out.querySelectorAll('button').forEach(b => b.onclick = () => {
+        const [c, s] = b.dataset.pair.split(':');
+        document.getElementById('pop-country').value = c;
+        document.getElementById('pop-country').dispatchEvent(new Event('change', {
+            bubbles: true
+        }));
+        document.getElementById('pop-service').value = s;
+        addPopularItem()
+    })
+}
+
+function flagV2(c) {
+    let code = c.code || '';
+    if (code.toUpperCase() === 'GB') code = 'GB';
+    return /^[a-z]{2}$/i.test(code) ? '<img alt="' + escapeHtml(code) + '" style="width:22px;height:16px;display:inline-block" src="https://flagcdn.com/' + code.toLowerCase() + '.svg">' : escapeHtml(c.flag || '🌐')
+}
+
+function logoV2(s) {
+    const known = {
+        whatsapp: 'whatsapp',
+        facebook: 'facebook',
+        google: 'google',
+        telegram: 'telegram',
+        instagram: 'instagram',
+        apple: 'apple',
+        discord: 'discord',
+        tiktok: 'tiktok',
+        amazon: 'amazon',
+        uber: 'uber',
+        microsoft: 'microsoft'
+    };
+    return known[s] ? '<img alt="" style="width:20px;height:20px;display:inline-block" src="https://cdn.simpleicons.org/' + known[s] + '/94a3b8" onerror="this.hidden=true">' : '<span class="inline-block border rounded p-1 text-xs">' + escapeHtml(s.slice(0, 2).toUpperCase()) + '</span>'
+}
+
+function rangeV2(values) {
+    const a = values.filter(x => x?.available && Number(x.cost) > 0).map(x => Number(x.cost));
+    return a.length ? riyal(Math.min(...a)) + ' — ' + riyal(Math.max(...a)) : 'غير متوفر'
+}
+const originalCountryV2 = renderCountryPicker,
+    originalServiceV2 = renderServicePicker,
+    originalMatrixV2 = renderMatrix;
+renderCountryPicker = function() {
+    originalCountryV2();
+    document.querySelectorAll('#country-picker button').forEach(b => {
+        const c = CATALOG.countries.find(c => b.getAttribute('onclick').includes("'" + c.slug + "'"));
+        if (c) {
+            b.querySelector('span').innerHTML = flagV2(c);
+            if (MATRIX.selectedServices.size) b.insertAdjacentHTML('beforeend', '<small>' + rangeV2(c.services.filter(s => MATRIX.selectedServices.has(s.id))) + '</small>')
+        }
+    })
+};
+renderServicePicker = function() {
+    if (!MATRIX.selectedCountries.size) {
+        const saved = MATRIX.selectedCountries;
+        MATRIX.selectedCountries = new Set(CATALOG.countries.map(c => c.slug));
+        originalServiceV2();
+        MATRIX.selectedCountries = saved
+    } else originalServiceV2();
+    document.querySelectorAll('#service-picker button').forEach(b => {
+        const s = [...CATALOG.countries.flatMap(c => c.services)].find(s => b.getAttribute('onclick').includes("'" + s.id + "'"));
+        if (s) {
+            b.querySelector('span').innerHTML = logoV2(s.id);
+            b.insertAdjacentHTML('beforeend', '<small>' + rangeV2(CATALOG.countries.filter(c => MATRIX.selectedCountries.has(c.slug)).map(c => c.services.find(x => x.id === s.id))) + '</small>')
+        }
+    })
+};
+
+function axisV2(country, service, checked) {
+    CATALOG.countries.filter(c => MATRIX.selectedCountries.has(c.slug) && (!country || c.slug === country)).forEach(c => c.services.filter(s => s.available && MATRIX.selectedServices.has(s.id) && (!service || s.id === service)).forEach(s => {
+        const k = c.slug + ':' + s.id;
+        if (checked) MATRIX.selectedPairs.add(k);
+        else MATRIX.selectedPairs.delete(k)
+    }));
+    renderMatrix()
+}
+renderMatrix = function() {
+    originalMatrixV2();
+    if (document.querySelector('[name=gen-mode]:checked')?.value === 'global') document.getElementById('matrix-section').classList.add('hidden');
+    document.getElementById('mode-section').classList.remove('hidden');
+    const cs = [...MATRIX.selectedCountries].map(x => CATALOG.countries.find(c => c.slug === x)).filter(Boolean);
+    document.querySelectorAll('#matrix-thead th').forEach((th, i) => {
+        if (!i) return;
+        const c = cs[i - 1];
+        th.innerHTML = flagV2(c) + ' ' + escapeHtml(c.name) + '<div>' + rangeV2(c.services.filter(s => MATRIX.selectedServices.has(s.id))) + '</div><input aria-label="تحديد الدولة" type="checkbox" ' + (c.services.filter(s => s.available && MATRIX.selectedServices.has(s.id)).every(s => MATRIX.selectedPairs.has(c.slug + ':' + s.id)) ? 'checked' : '') + ' onchange="axisV2(\'' + escapeHtml(c.slug) + '\',null,this.checked)">'
+    });
+    document.querySelectorAll('#matrix-tbody tr').forEach((tr, i) => {
+        const sid = [...MATRIX.selectedServices].sort()[i];
+        tr.querySelector('td').innerHTML = logoV2(sid) + ' ' + escapeHtml(findServiceMeta(sid)?.name || sid) + '<div>' + rangeV2(cs.map(c => c.services.find(s => s.id === sid))) + '</div><input aria-label="تحديد البرنامج" type="checkbox" ' + (cs.filter(c => c.services.some(s => s.available && s.id === sid)).every(c => MATRIX.selectedPairs.has(c.slug + ':' + sid)) ? 'checked' : '') + ' onchange="axisV2(null,\'' + escapeHtml(sid) + '\',this.checked)">';
+        tr.querySelectorAll('button').forEach(b => b.insertAdjacentHTML('afterbegin', '<input tabindex="-1" type="checkbox" style="pointer-events:none" ' + (b.className.includes('border-emerald') ? 'checked' : '') + '>'))
+    })
+};
+const oldGenerateV2 = generateMatrix;
+generateMatrix = async function(btn) {
+    const mode = document.querySelector('[name=gen-mode]:checked').value;
+    if (mode === 'global') {
+        MATRIX.selectedCountries = new Set(CATALOG.countries.map(c => c.slug));
+        MATRIX.selectedServices = new Set(CATALOG.countries.flatMap(c => c.services.filter(s => s.available).map(s => s.id)));
+        MATRIX.selectedPairs = new Set(CATALOG.countries.flatMap(c => c.services.filter(s => s.available).map(s => c.slug + ':' + s.id)));
+        document.querySelector('[name=gen-mode][value=merged]').checked = true
+    }
+    if (mode === 'program') { // Reuse the groups request while grouping by service.
+        const prior = adminFetch;
+        adminFetch = function(url, opts = {}) {
+            if (url.endsWith('/generate-matrix')) {
+                const b = JSON.parse(opts.body),
+                    g = {};
+                [...MATRIX.selectedPairs].forEach(k => {
+                    const [c, s] = k.split(':');
+                    (g[s] ??= {
+                        label: document.getElementById('v-label').value || s,
+                        pairs: []
+                    }).pairs.push({
+                        country: c,
+                        service: s
+                    })
+                });
+                b.mode = 'groups';
+                b.groups = Object.values(g);
+                delete b.pairs;
+                opts.body = JSON.stringify(b)
+            }
+            return prior(url, opts)
+        };
+        try {
+            await oldGenerateV2(btn)
+        } finally {
+            adminFetch = prior
+        }
+    } else await oldGenerateV2(btn);
+    if (mode === 'global') document.querySelector('[name=gen-mode][value=global]').checked = true;
+    refreshReportV2()
+};
+
+function initDashboardV2() {
+    navV2('products', '🛒 المنتجات', '<input type="hidden" id="product-id-v2"><div class="grid gap-3">' + [
+        ['title', 'العنوان', 'text'],
+        ['image_url', 'رابط الصورة', 'url'],
+        ['url', 'رابط الشراء في سلة', 'url'],
+        ['price', 'السعر بالريال', 'number']
+    ].map(([k, l, t]) => '<label>' + l + '<input class="w-full bg-slate-800 border p-2 rounded" id="product-' + k + '-v2" type="' + t + '"></label>').join('') + '<label><input type="checkbox" id="save-scope-v2"> حفظ إعدادات التوليد المختارة حاليًا لهذا المنتج</label><button onclick="saveProductV2()">حفظ المنتج</button></div><div id="product-list-v2" class="grid sm:grid-cols-3 gap-3"></div>');
+    navV2('reports', '📊 التقارير', '<div class="flex flex-wrap gap-3"><label>من <input class="bg-slate-800 p-2" id="report-from" type="date"></label><label>إلى <input class="bg-slate-800 p-2" id="report-to" type="date"></label><input id="report-search" class="bg-slate-800 p-2" placeholder="اسم المنتج أو الكود"><button onclick="refreshReportV2()">عرض التقرير</button></div><details><summary>تسجيل شحن المحفظة من الإيصال</summary><input id="deposit-amount" class="bg-slate-800 p-2" type="number" placeholder="المبلغ بالدولار"><input id="deposit-date" class="bg-slate-800 p-2" type="date"><button onclick="depositV2()">تسجيل</button></details><div id="report-body" class="space-y-4"></div>');
+    const today = dateV2(new Date());
+    document.getElementById('report-from').value = currentMonthV2() + '-01';
+    document.getElementById('report-to').value = today;
+    document.getElementById('deposit-date').value = today;
+    const used = document.getElementById('used-summary');
+    used.insertAdjacentHTML('beforebegin', '<label>الشهر <input type="month" id="used-month-v2" class="bg-slate-900 p-2" onchange="renderCodesV2()"></label>');
+    document.getElementById('used-month-v2').value = currentMonthV2();
+    loadUsedVouchers = refreshReportV2;
+    document.getElementById('vouchers-summary').insertAdjacentHTML('beforebegin', '<div id="inventory-v2" class="mb-4"></div>');
+    const popular = document.querySelector('[data-ramzon-page=popular]');
+    popular.insertAdjacentHTML('afterbegin', '<div id="sales-ranking-v2" class="mb-4"></div>');
+    document.getElementById('product-image_url-v2').insertAdjacentHTML('afterend', '<input type="file" accept="image/png,image/jpeg,image/webp" id="product-file-v2">');
+    document.getElementById('product-file-v2').onchange = async e => {
+        const f = e.target.files[0];
+        if (!f) return;
+        if (f.size > 1400000 || !['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) return toast('اختر صورة PNG أو JPG أو WebP أقل من 1.4 ميجا', 'error');
+        const reader = new FileReader();
+        reader.onload = () => document.getElementById('product-image_url-v2').value = reader.result;
+        reader.readAsDataURL(f)
+    };
+    const ms = document.getElementById('mode-section'),
+        selector = ms.querySelector('.grid');
+    ms.parentElement.insertBefore(selector, ms.parentElement.querySelector('#country-picker').parentElement);
+    selector.id = 'modes-v2';
+    selector.classList.remove('md:grid-cols-3');
+    selector.classList.add('md:grid-cols-5');
+    selector.insertAdjacentHTML('afterbegin', '<label class="border rounded-xl p-3"><input name="gen-mode" type="radio" value="global" onchange="onModeChange()"> كود موحد كلي</label>');
+    selector.querySelector('[value=merged]').parentElement.querySelector('.text-xs').textContent = 'كود مخصص';
+    selector.querySelector('[value=separate]').parentElement.remove();
+    selector.insertAdjacentHTML('beforeend', '<label class="border rounded-xl p-3"><input name="gen-mode" type="radio" value="program" onchange="onModeChange()"> كود حسب البرنامج</label><label class="border rounded-xl p-3">توليد أكواد للمنتجات<select id="generation-product-v2" class="bg-slate-900 w-full" onchange="applyProductV2()"></select></label>');
+    document.getElementById('v-label').setAttribute('list', 'names-v2');
+    document.getElementById('v-label').insertAdjacentHTML('afterend', '<datalist id="names-v2"></datalist>');
+    document.getElementById('v-label').addEventListener('change', e => {
+        const p = PRODUCTS_V2.find(p => p.title === e.target.value);
+        if (p) {
+            document.getElementById('salla-sale-price').value = p.price;
+            updateFinancialInfo()
+        }
+    });
+    const pricing = document.getElementById('salla-pricing-panel');
+    const details = document.createElement('details');
+    details.innerHTML = '<summary>تسعير سلة ورسوم بوابة الدفع</summary>';
+    pricing.before(details);
+    details.append(pricing);
+    document.getElementById('dashboard-stats').insertAdjacentHTML('afterend', '<p class="text-xs">أكواد حاول العملاء استخدامها ولم تصلهم رسالة التحقق.</p><button onclick="showAdminPage(\'codes\');document.getElementById(\'v-filter\').value=\'retry\';loadVouchers()">عرض الأكواد التي فشل استلامها</button>');
+    document.querySelectorAll('h2').forEach(h => {
+        if (h.textContent.includes('المباعة /')) h.textContent = 'الأكواد المستخدمة'
+    });
+    const oldFinance = updateFinancialInfo;
+    updateFinancialInfo = function() {
+        oldFinance();
+        let e = document.getElementById('combined-cost-v2');
+        if (!e) {
+            document.getElementById('financial-info').insertAdjacentHTML('beforeend', '<div>إجمالي التكلفة (المورد + رسوم سلة)<b id="combined-cost-v2" class="block"></b></div>');
+            e = document.getElementById('combined-cost-v2')
+        }
+        const profit = document.getElementById('profit-label');
+        e.textContent = sarV2(Number(document.getElementById('financial-info').dataset.totalCost||0));
+    };
+    document.querySelector('[name=gen-mode][value=global]').checked = true;
+    onModeChange();
+    productsV2();
+    refreshReportV2();
+}
+
+const baseModeV2 = onModeChange;
+onModeChange = function() {
+    baseModeV2();
+    const mode = document.querySelector('[name=gen-mode]:checked').value;
+    for (const id of ['country-picker', 'service-picker']) {
+        const p = document.getElementById(id);
+        p.style.maxHeight = mode === 'global' ? '64px' : '224px';
+        p.style.opacity = mode === 'global' ? '.55' : '1';
+        p.closest('.mb-4').querySelectorAll('input,button').forEach(e => e.disabled = mode === 'global')
+    };
+    document.getElementById('matrix-section').classList.toggle('hidden', mode === 'global' || !MATRIX.selectedCountries.size || !MATRIX.selectedServices.size);
+    document.getElementById('mode-section').classList.remove('hidden')
+};
+
+const previewBaseV2 = updateModePreviews;
+updateModePreviews = function() {
+    previewBaseV2();
+    const mode = document.querySelector('[name=gen-mode]:checked')?.value;
+    const count = Number(document.getElementById('v-count').value) || 1;
+    if (mode === 'program') document.getElementById('summary-text').textContent = 'كود لكل برنامج × ' + count + ' لكل وحدة = ' + new Set([...MATRIX.selectedPairs].map(k => k.split(':')[1])).size * count + ' كود';
+    if (mode === 'global') document.getElementById('summary-text').textContent = 'كود موحد لكل الدول والبرامج المتاحة × ' + count;
+};
