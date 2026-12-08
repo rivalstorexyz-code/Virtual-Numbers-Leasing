@@ -33,6 +33,21 @@ function cardsV2(items) {
     return '<div class="ramzon-summary-grid">' + items.map(([k, v]) => '<div class="ramzon-summary-card p-3 bg-slate-800 border border-slate-700 rounded-xl"><small>' + escapeHtml(k) + '</small><div class="text-xl text-amber-300">' + escapeHtml(v) + '</div></div>').join('') + '</div>'
 }
 
+let AVERAGE_CODE_SELECTION_V2 = null;
+function syncAverageCodeValueV2(pairs){
+    const index=pickerIndexV2(),mode=document.querySelector('[name=gen-mode]:checked')?.value;
+    const signature=mode==='global'?'global':pairs.join('|');
+    if(AVERAGE_CODE_SELECTION_V2?.source===index.source&&AVERAGE_CODE_SELECTION_V2.signature===signature)return;
+    const prices=pairs.map(k=>{const [c,s]=k.split(':');return index.services.get(c)?.get(s)}).filter(s=>s?.available&&Number(s.cost)>0).map(s=>Number(s.cost));
+    if(!prices.length)return;
+    const average=prices.reduce((a,b)=>a+b,0)/prices.length;
+    document.getElementById('v-value').value=String(Number(average.toFixed(6)));
+    let hint=document.getElementById('code-average-hint');
+    if(!hint){hint=document.createElement('small');hint.id='code-average-hint';hint.className='block text-xs text-amber-300 mt-1';document.getElementById('v-value').after(hint)}
+    hint.textContent='يعادل '+riyal(average)+' — متوسط أسعار الأزواج المحددة؛ يمكن رفعه لتغطية الأزواج الأعلى سعرًا';
+    AVERAGE_CODE_SELECTION_V2={source:index.source,signature};
+}
+
 function economicsV2(v) {
     const fx = v.exchange_rate || EXCHANGE_FACTOR;
     const sale = v.sale_price_sar ?? null;
@@ -48,22 +63,20 @@ function economicsV2(v) {
 function totalsV2(vs, archive = []) {
     let sales = 0,
         costs = 0,
-        missing = 0;
+        missing = 0, saleMissing=0, costMissing=0;
     vs.forEach(v => {
         const e = economicsV2(v);
+        if (e.sale == null) saleMissing++; else sales += Number(e.sale);
+        if (e.cost == null) costMissing++; else costs += Number(e.cost);
         if (e.sale == null || e.cost == null) missing++;
-        else {
-            sales += e.sale;
-            costs += e.cost
-        }
     });
-    archive.forEach(a=>{sales+=Number(a.sale_sar||0);costs+=Number(a.cost_sar||0);missing+=Number(a.missing||0)});
+    archive.forEach(a=>{sales+=Number(a.sale_sar||0);costs+=Number(a.cost_sar||0);missing+=Number(a.missing||0);saleMissing+=Number(a.missing||0);costMissing+=Number(a.missing||0)});
     const count=vs.length+archive.reduce((n,a)=>n+Number(a.quantity||0),0);
     return [
         ['عدد الأكواد', String(count)],
-        ['قيمة مبيعات الأكواد', sarV2(count && missing === count ? null : sales)],
-        ['التكاليف (تتضمن تقديرات)', sarV2(count && missing === count ? null : costs)],
-        ['الصافي التقديري', sarV2(count && missing === count ? null : sales - costs)],
+        ['قيمة مبيعات الأكواد', sarV2(count && saleMissing === count ? null : sales)],
+        ['التكاليف (تتضمن تقديرات)', sarV2(count && costMissing === count ? null : costs)],
+        ['الصافي التقديري', sarV2(missing ? null : sales - costs)],
         ['أكواد بياناتها المالية ناقصة', String(missing)]
     ]
 }

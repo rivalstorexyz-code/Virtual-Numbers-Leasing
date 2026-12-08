@@ -490,7 +490,7 @@ def _normalize_pairs(v: dict) -> list[dict]:
 # ══════════════════════════════════════════════════════════════
 app = FastAPI(
     title="Ramzon SMS — Admin Panel",
-    version="3.5.1-fast-pickers",
+    version="3.6-average-pricing",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -597,7 +597,7 @@ class MatrixGenerateRequest(BaseModel):
       - groups:   كل مجموعة في groups → كود واحد
       - separate: كود منفصل لكل زوج في pairs
     """
-    value: float = Field(..., ge=1)
+    value: float = Field(..., gt=0, le=1000000)
     expires_days: int = Field(0, ge=0, le=365)
     note: str = ""
     label: str = ""
@@ -1165,7 +1165,7 @@ async def admin_generate_vouchers_matrix(
         voucher["exchange_rate"] = payload.exchange_rate
         voucher["gateway_fee_estimate_sar"] = round((payload.sale_price_sar*rate + (fixed if payload.sale_price_sar else 0))*1.15,4)
         prices = [float(price_index[(pair["country"],pair["service"])]) for pair in _normalize_pairs(voucher) if price_index.get((pair["country"],pair["service"])) is not None]
-        voucher["supplier_estimate_usd"] = max(prices) if prices else None
+        voucher["supplier_estimate_usd"] = sum(prices) / len(prices) if prices else None
     try:
         _persist_now()
         stored = reload_from_disk()
