@@ -5,7 +5,6 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.config import (
     HIDE_PRICES_FROM_CUSTOMERS,
-    FIVESIM_MARKUP_PERCENT,
     GUEST_MODE,
     SIM5_ENABLED,
     BLOCKED_COUNTRY_SLUGS,
@@ -19,7 +18,7 @@ from app.services.sim5 import (
     fetch_sim5_prices,
     Sim5Error,
 )
-from app.services.catalog import strip_prices
+from app.services.catalog import public_catalog, CATALOG_UNAVAILABLE
 
 
 router = APIRouter()
@@ -28,7 +27,7 @@ router = APIRouter()
 @router.get("/api/v1/prices")
 async def api_prices(country: str | None = None):
     result = await build_live_catalog()
-    result = strip_prices(result)
+    result = public_catalog(result)
 
     countries = result["countries"]
     if country and result["ok"]:
@@ -39,12 +38,9 @@ async def api_prices(country: str | None = None):
         ]
     return {
         "ok": result["ok"],
-        "source": "5sim",
-        "markup_percent": None if HIDE_PRICES_FROM_CUSTOMERS else FIVESIM_MARKUP_PERCENT,
         "prices_hidden": HIDE_PRICES_FROM_CUSTOMERS,
         "fetched_at": result["fetched_at"],
         "error": result["error"],
-        "error_code": result["error_code"],
         "count": len(countries),
         "countries": countries,
         "blocked_countries": sorted(BLOCKED_COUNTRY_SLUGS),
@@ -56,12 +52,12 @@ async def api_prices_refresh(request: Request):
     if not GUEST_MODE:
         await get_current_customer(request)
     if not SIM5_ENABLED:
-        raise HTTPException(503, "5SIM غير مفعّل")
+        raise HTTPException(503, CATALOG_UNAVAILABLE)
     try:
         await fetch_sim5_countries(force=True)
         await fetch_sim5_prices(force=True)
-    except Sim5Error as e:
-        raise HTTPException(e.status or 503, e.message)
+    except Sim5Error as exc:
+        raise HTTPException(503, CATALOG_UNAVAILABLE) from exc
     return {"status": "refreshed", "fetched_at": now_iso()}
 
 

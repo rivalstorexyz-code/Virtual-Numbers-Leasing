@@ -1,29 +1,18 @@
-"""مسارات النظام: /health, /status, /api/v1/system/*."""
+"""Public service health and status."""
 from __future__ import annotations
 
 import asyncio
 import json
 import time
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from sse_starlette.sse import EventSourceResponse
 
-from app.config import (
-    HIDE_PRICES_FROM_CUSTOMERS,
-    GUEST_MODE,
-    GUEST_REQUIRES_VOUCHER,
-    HIDE_BALANCE_FROM_CUSTOMERS,
-    BLOCKED_COUNTRY_SLUGS,
-    BLOCKED_COUNTRY_CODES,
-    SIM5_ENABLED,
-    FIVESIM_MARKUP_PERCENT,
-    ADMIN_SECRET,
-)
-from app.core.storage import STORE, refresh, store_file_info
-from app.core.state import START_TIME, fmt_uptime, now_iso, _REQUEST_STATS
+from app.config import GUEST_MODE
+from app.core.storage import STORE, refresh
+from app.core.state import START_TIME, fmt_uptime, now_iso
 from app.core.keepalive import KA_STATE, add_subscriber, remove_subscriber
-from app.services.sim5 import sim5_get, Sim5Error
 
 
 router = APIRouter()
@@ -34,26 +23,7 @@ router = APIRouter()
 # ══════════════════════════════════════════════════════════════
 @router.get("/health")
 async def health():
-    info = store_file_info()
-    out = {
-        "status": "ok",
-        "uptime": fmt_uptime(time.time() - START_TIME),
-        "timestamp": now_iso(),
-        "store_file": info["path"],
-        "store_kind": info["kind"],
-        "store_ready": info["exists"],
-        "hide_prices": HIDE_PRICES_FROM_CUSTOMERS,
-        "guest_mode": GUEST_MODE,
-        "guest_requires_voucher": GUEST_REQUIRES_VOUCHER,
-        "hide_balance": HIDE_BALANCE_FROM_CUSTOMERS,
-        "popular_services_count": len(STORE.get("popular_services", [])),
-        "blocked_countries": sorted(BLOCKED_COUNTRY_SLUGS),
-    }
-    if info.get("version") is not None:
-        out["store_version"] = info["version"]
-    if info.get("size_bytes") is not None:
-        out["store_size_bytes"] = info["size_bytes"]
-    return out
+    return {"status": "ok", "timestamp": now_iso()}
 
 
 # ══════════════════════════════════════════════════════════════
@@ -76,80 +46,7 @@ async def health_check():
 @router.get("/api/v1/system/version")
 async def system_version():
     from app.main import app
-    refresh()
-    sim5_info: dict = {"enabled": SIM5_ENABLED}
-    if SIM5_ENABLED:
-        try:
-            p = await sim5_get("/user/profile", auth=True)
-            sim5_info.update({
-                "balance": p.get("balance"),
-                "rating": p.get("rating"),
-                "email": p.get("email"),
-                "vendor": p.get("vendor"),
-                "ok": True,
-            })
-        except Sim5Error as e:
-            sim5_info.update({"ok": False, "error": e.message, "error_code": e.status})
-
-    info = store_file_info()
-    out = {
-        "version": app.version,
-        "features": {
-            "vouchers": True,
-            "owner_wallet": True,
-            "markup_percent": FIVESIM_MARKUP_PERCENT,
-            "deposit_requests": True,
-            "admin_endpoints": bool(ADMIN_SECRET),
-            "login_method": "none (guest)" if GUEST_MODE else "access_code",
-            "access_codes": True,
-            "single_screen": True,
-            "shared_store": True,
-            "multi_pair_vouchers": True,
-            "voucher_check_endpoint": True,
-            "voucher_check_optional_pair": True,
-            "hide_prices_from_customers": HIDE_PRICES_FROM_CUSTOMERS,
-            "hide_balance_from_customers": HIDE_BALANCE_FROM_CUSTOMERS,
-            "guest_mode": GUEST_MODE,
-            "guest_requires_voucher": GUEST_REQUIRES_VOUCHER,
-            "popular_services_admin": True,
-            "popular_services_tolerant_match": True,
-            "blocked_countries": sorted(BLOCKED_COUNTRY_SLUGS),
-            "blocked_country_codes": sorted(BLOCKED_COUNTRY_CODES),
-        },
-        "sim5": sim5_info,
-        "customers_in_store": len(STORE["customers"]),
-        "vouchers_in_store": len(STORE["vouchers"]),
-        "access_codes_in_store": len(STORE["access_codes"]),
-        "popular_services_count": len(STORE.get("popular_services", [])),
-        "popular_services": STORE.get("popular_services", []),
-        "uptime": fmt_uptime(time.time() - START_TIME),
-        "store_file": info["path"],
-        "store_kind": info["kind"],
-    }
-    if info.get("version") is not None:
-        out["store_version"] = info["version"]
-    return out
-
-
-# ══════════════════════════════════════════════════════════════
-# /api/v1/system/sim5-profile
-# ══════════════════════════════════════════════════════════════
-@router.get("/api/v1/system/sim5-profile")
-async def sim5_profile():
-    if not SIM5_ENABLED:
-        raise HTTPException(503, "5SIM غير مفعّل — SIM5_API_KEY غير مضبوط")
-    try:
-        p = await sim5_get("/user/profile", auth=True)
-    except Sim5Error as e:
-        raise HTTPException(e.status or 503, e.message)
-    return {
-        "ok": True,
-        "balance": p.get("balance"),
-        "frozen_balance": p.get("frozen_balance"),
-        "rating": p.get("rating"),
-        "email": p.get("email"),
-        "vendor": p.get("vendor"),
-    }
+    return {"version": app.version}
 
 
 # ══════════════════════════════════════════════════════════════
@@ -181,20 +78,11 @@ async def whoami(request: Request):
 
 
 # ══════════════════════════════════════════════════════════════
-# /api/v1/system/request-stats
-# ══════════════════════════════════════════════════════════════
-@router.get("/api/v1/system/request-stats")
-async def request_stats():
-    return _REQUEST_STATS
-
-
-# ══════════════════════════════════════════════════════════════
 # /status
 # ══════════════════════════════════════════════════════════════
 @router.get("/status", response_class=HTMLResponse)
 async def status_page(request: Request):
     from app.main import app
-    refresh()
     uptime = fmt_uptime(time.time() - START_TIME)
     history = KA_STATE["history"][-20:]
     rows = "".join(
@@ -203,18 +91,6 @@ async def status_page(request: Request):
         f"{'✓ OK' if h['ok'] else '✗ FAIL'}</td></tr>"
         for h in reversed(history)
     ) or "<tr><td colspan=2>لا توجد بيانات بعد</td></tr>"
-
-    sim5_status = "🔴 معطّل"
-    if SIM5_ENABLED:
-        try:
-            p = await sim5_get("/user/profile", auth=True)
-            sim5_status = f"✅ متصل — رصيد: {p.get('balance')} — تقييم: {p.get('rating')}"
-        except Sim5Error as e:
-            sim5_status = f"⚠️ خطأ [{e.status}] {e.message}"
-
-    info = store_file_info()
-    store_kind_str = f"{info['kind']} — {'✅' if info['exists'] else '❌'}"
-    blocked_str = ", ".join(sorted(BLOCKED_COUNTRY_SLUGS)) or "—"
 
     html = f"""<!doctype html>
 <html lang="ar" dir="rtl">
@@ -241,21 +117,6 @@ async def status_page(request: Request):
       <span>Ping ✓: <b class="ok">{KA_STATE['ping_count']}</b></span>
       <span>Fail ✗: <b class="bad">{KA_STATE['fail_count']}</b></span>
     </div>
-    <div class="meta">
-      <span>عملاء: <b>{len(STORE['customers'])}</b></span>
-      <span>أكواد شحن: <b>{len(STORE['vouchers'])}</b></span>
-      <span>أكواد دخول: <b>{len(STORE['access_codes'])}</b></span>
-      <span>هامش: <b>{FIVESIM_MARKUP_PERCENT}%</b></span>
-      <span>الأكثر طلباً: <b>{len(STORE.get('popular_services', []))}</b></span>
-    </div>
-    <div class="meta">
-      <span>المخزن: <b>{store_kind_str}</b></span>
-      <span>الأسعار مخفية: <b>{'✅ نعم' if HIDE_PRICES_FROM_CUSTOMERS else '❌ لا'}</b></span>
-      <span>وضع الضيف: <b>{'✅ نعم' if GUEST_MODE else '❌ لا'}</b></span>
-      <span>دول محظورة: <b>{blocked_str}</b></span>
-    </div>
-    <h1>🔌 5SIM</h1>
-    <div class="meta"><span>{sim5_status}</span></div>
     <h2 style="font-size:1rem;margin:1rem 0 .5rem;color:#475569;">آخر عمليات الفحص</h2>
     <table><thead><tr><th align="right">الوقت</th><th align="right">الحالة</th></tr></thead>
     <tbody>{rows}</tbody></table>

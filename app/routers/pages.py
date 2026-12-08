@@ -14,7 +14,7 @@ from app.config import (
 )
 from app.core.storage import STORE, refresh
 from app.deps import get_current_customer
-from app.services.catalog import strip_prices
+from app.services.catalog import public_catalog
 from app.services.sim5 import build_live_catalog, is_country_blocked
 from app.services.customers import (
     get_my_stats,
@@ -35,7 +35,7 @@ async def buy_page(request: Request):
     stats = await get_my_stats(cid)
 
     result = await build_live_catalog()
-    result = strip_prices(result)
+    result = public_catalog(result)
     countries = result["countries"] if result["ok"] else []
 
     # ── الأكثر طلباً — من STORE (مطابقة مرنة + تجاهل الدول المحظورة)
@@ -124,7 +124,6 @@ async def buy_page(request: Request):
             "prices_meta": {
                 "ok": result["ok"],
                 "error": result["error"],
-                "error_code": result["error_code"],
                 "fetched_at": result["fetched_at"],
                 "prices_hidden": HIDE_PRICES_FROM_CUSTOMERS,
             },
@@ -207,12 +206,3 @@ async def profile_page(request: Request):
 async def security_page(request: Request):
     await get_current_customer(request)
     return RedirectResponse(url="/buy", status_code=303)
-
-
-@router.get("/admin-panel", response_class=HTMLResponse)
-async def admin_panel(request: Request):
-    return templates.TemplateResponse(
-        request=request,
-        name="admin.html",
-        context={},
-    )

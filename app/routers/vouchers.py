@@ -7,7 +7,7 @@ from app.config import GUEST_MODE
 from app.core.storage import refresh
 from app.deps import get_current_customer
 from app.models.schemas import VoucherCheck
-from app.services.sim5 import is_country_blocked
+from app.services.sim5 import is_country_blocked, mentions_supplier
 from app.services.vouchers import validate_voucher, voucher_allows
 
 
@@ -48,14 +48,16 @@ async def check_voucher_compat(payload: VoucherCheck, request: Request):
             )
         selected_pair = {"country": c, "service": s}
 
+    label = v.get("label") or ""
+    note = v.get("note") or ""
     return {
         "ok": True,
         "code": v["code"],
         "value": v["value"],
-        "label": v.get("label", ""),
+        "label": "" if mentions_supplier(label) else label,
         "expires_at": v["expires_at"],
         "allowed_pairs": pairs,
         "is_merged": len(pairs) > 1,
-        "note": v.get("note", ""),
+        "note": "" if mentions_supplier(note) else note,
         "selected_pair": selected_pair,
     }

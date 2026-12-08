@@ -243,37 +243,6 @@
   </div>
 </div>
 
-<!-- ══ 5SIM STATUS ═══════════════════════════════════════════════ -->
-<div id="sim5-card" class="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 mb-6">
-  <div class="flex items-center justify-between mb-4">
-    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
-      <span class="text-lg">🔌</span>
-      حالة مزود الخدمة 5SIM
-    </h3>
-    <a href="/api/v1/system/sim5-profile" target="_blank"
-       class="text-xs text-slate-400 hover:text-blue-500">تفاصيل JSON ←</a>
-  </div>
-  <div id="sim5-body" class="grid grid-cols-2 md:grid-cols-4 gap-3">
-    <div class="bg-slate-50 rounded-xl p-3 text-center">
-      <div class="text-[10px] text-slate-500 mb-1 font-medium">الحالة</div>
-      <div id="sim5-status" class="text-sm font-bold text-slate-400">جارٍ الفحص...</div>
-    </div>
-    <div class="bg-blue-50 rounded-xl p-3 text-center">
-      <div class="text-[10px] text-slate-500 mb-1 font-medium">رصيد 5SIM</div>
-      <div id="sim5-balance" class="text-lg font-bold text-blue-700">—</div>
-    </div>
-    <div class="bg-emerald-50 rounded-xl p-3 text-center">
-      <div class="text-[10px] text-slate-500 mb-1 font-medium">التقييم</div>
-      <div id="sim5-rating" class="text-lg font-bold text-emerald-700">—</div>
-    </div>
-    <div class="bg-violet-50 rounded-xl p-3 text-center">
-      <div class="text-[10px] text-slate-500 mb-1 font-medium">الدول المتاحة</div>
-      <div id="sim5-countries" class="text-lg font-bold text-violet-700">—</div>
-    </div>
-  </div>
-  <div id="sim5-error" class="hidden mt-3 bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-700"></div>
-</div>
-
 <!-- ══ MY NUMBERS + TOP SERVICES ══════════════════════════════════ -->
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
 
@@ -488,54 +457,6 @@
   });
 })();
 
-/* ═══════════════ 5SIM STATUS ═══════════════ */
-async function loadSim5Status() {
-  const statusEl  = document.getElementById('sim5-status');
-  const balanceEl = document.getElementById('sim5-balance');
-  const ratingEl  = document.getElementById('sim5-rating');
-  const countryEl = document.getElementById('sim5-countries');
-  const errorEl   = document.getElementById('sim5-error');
-  if (!statusEl) return;
-
-  try {
-    // 1) الرصيد والتقييم
-    const r1 = await fetch('/api/v1/system/sim5-profile');
-    if (r1.ok) {
-      const d = await r1.json();
-      statusEl.textContent = '✅ متصل';
-      statusEl.className   = 'text-sm font-bold text-emerald-600';
-      balanceEl.textContent = '$' + Number(d.balance || 0).toFixed(2);
-      ratingEl.textContent  = d.rating ?? '—';
-    } else {
-      const e = await r1.json().catch(() => ({}));
-      statusEl.textContent = '⚠️ خطأ';
-      statusEl.className   = 'text-sm font-bold text-red-600';
-      errorEl.textContent  = '5SIM: ' + (e.detail || e.message || 'فشل الاتصال');
-      errorEl.classList.remove('hidden');
-    }
-
-    // 2) عدد الدول المتاحة
-    const r2 = await fetch('/api/v1/prices');
-    if (r2.ok) {
-      const d = await r2.json();
-      if (d.ok) {
-        countryEl.textContent = d.count || 0;
-      } else {
-        countryEl.textContent = '—';
-        if (!errorEl.textContent) {
-          errorEl.textContent = d.error || 'تعذّر جلب الكتالوج';
-          errorEl.classList.remove('hidden');
-        }
-      }
-    }
-  } catch (e) {
-    statusEl.textContent = '🔴 غير متاح';
-    statusEl.className   = 'text-sm font-bold text-red-600';
-    errorEl.textContent  = 'خطأ في الاتصال بالخادم';
-    errorEl.classList.remove('hidden');
-  }
-}
-
 /* ═══════════════ TOAST ═══════════════ */
 const TOAST_ICONS = {
   error:   { emoji:'🔴', bg:'#fef2f2', border:'#fecaca', text:'#991b1b', bar:'#ef4444' },
@@ -660,7 +581,6 @@ async function manualPing() {
   btn.disabled = true;
   btn.innerHTML = `<svg class="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> جارٍ...`;
   await browserPing();
-  await loadSim5Status();
   btn.disabled = false;
   btn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> تحديث`;
 }
@@ -741,11 +661,9 @@ function initSSE() {
 /* ═══════════════ BOOTSTRAP ═══════════════ */
 (async () => {
   await syncStatus();
-  await loadSim5Status();
   initSSE();
   setInterval(tick, 1000);
   setInterval(syncStatus, 90_000);
-  setInterval(loadSim5Status, 5 * 60_000);  // فحص 5SIM كل 5 دقائق
   setInterval(browserPing, KA_INTERVAL * 1000);
   setTimeout(browserPing, 30_000);
 })();

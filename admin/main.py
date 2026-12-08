@@ -27,6 +27,9 @@ Jamal Solutions — Admin Panel (standalone + shared storage)
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
+import hmac
 import os
 import secrets
 import sys
@@ -37,7 +40,7 @@ from typing import Any, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -449,6 +452,8 @@ def _create_vouchers_batch(
             "code": code,
             "value": float(value),
             "status": "unused",
+            "status_updated_at": now.isoformat(),
+            "status_events": [{"status":"unused","at":now.isoformat(),"attempts":0}],
             "batch_id": batch_id,
             "note": note,
             "label": label,
@@ -483,7 +488,13 @@ def _normalize_pairs(v: dict) -> list[dict]:
 # ══════════════════════════════════════════════════════════════
 # 5) App
 # ══════════════════════════════════════════════════════════════
-app = FastAPI(title="Jamal Solutions — Admin Panel", version="2.5.1-open")
+app = FastAPI(
+    title="Ramzon SMS — Admin Panel",
+    version="3.0-secure",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 if STATIC_DIR.exists():
@@ -493,9 +504,33 @@ if STATIC_DIR.exists():
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@virtual-num.com").strip().lower()
 
 
+ADMIN_SECRET = os.getenv("ADMIN_SECRET", "").strip()
+COOKIE_NAME = "ramzon_admin_session"
+SESSION_SECONDS = 12 * 3600
+
+def _signed_session() -> str:
+    exp = str(int(time.time()) + SESSION_SECONDS)
+    tag = hmac.new(ADMIN_SECRET.encode(), exp.encode(), hashlib.sha256).hexdigest()
+    return f"{exp}.{tag}"
+
+def _authenticated(request: Request) -> bool:
+    if not ADMIN_SECRET:
+        return False
+    token = request.cookies.get(COOKIE_NAME, "")
+    try:
+        exp, sig = token.split(".", 1)
+        if not exp.isascii() or not exp.isdecimal() or int(exp) < int(time.time()):
+            return False
+        expected = hmac.new(ADMIN_SECRET.encode(), exp.encode(), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(sig, expected)
+    except (ValueError, TypeError):
+        return False
+
 def _check_admin(request: Request) -> None:
-    """🔓 بدون تسجيل دخول."""
-    return
+    if not ADMIN_SECRET:
+        raise HTTPException(503, "اضبط ADMIN_SECRET في متغيرات Render أولًا")
+    if not _authenticated(request):
+        raise HTTPException(401, "جلسة الإدارة غير صالحة؛ سجّل الدخول")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -585,72 +620,86 @@ class PopularServicesUpdate(BaseModel):
 @app.get("/login", response_class=HTMLResponse)
 @app.get("/admin-panel", response_class=HTMLResponse)
 async def admin_panel(request: Request):
+    if not _authenticated(request):
+        return HTMLResponse("""<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>رمزون SMS — دخول الإدارة</title><style>body{font-family:system-ui;background:#0f172a;color:white;display:grid;place-items:center;min-height:90vh}form{background:#1e293b;padding:30px;border-radius:16px;width:min(360px,90vw)}input,button{box-sizing:border-box;width:100%;padding:12px;margin-top:15px;border-radius:9px;border:1px solid #64748b}button{background:#16a34a;color:white;cursor:pointer}small{color:#fca5a5}</style><form id="login"><h2>🔐 لوحة إدارة رمزون SMS</h2><p>أدخل كلمة مرور الإدارة</p><input id="password" type="password" required autocomplete="current-password" placeholder="كلمة المرور"><button>دخول</button><p><small id="msg"></small></p></form><script>document.querySelector('form').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/v1/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.querySelector('#password').value})});if(r.ok)location.href='/';else document.querySelector('#msg').textContent=r.status===503?'لم يتم إعداد كلمة مرور الإدارة في Render':'كلمة المرور غير صحيحة';};</script></html>""")
     return templates.TemplateResponse(request=request, name="admin.html", context={})
 
 
+class RamzonProductIn(BaseModel):
+    title: str = Field(min_length=1,max_length=140)
+    description: str = Field(default='',max_length=800)
+    price: float = Field(ge=0,le=1000000)
+    image_url: str = Field(default='',max_length=2048)
+    url: str = Field(min_length=10,max_length=2048)
+    published: bool = True
+
+def _validate_product_urls(product: RamzonProductIn):
+    from urllib.parse import urlsplit
+    for val,required in ((product.url,True),(product.image_url,False)):
+        if not val and not required: continue
+        parsed=urlsplit(val)
+        if parsed.scheme!='https' or not parsed.netloc or parsed.username or parsed.password:
+            raise HTTPException(400,'استخدم رابط HTTPS صالحًا بدون بيانات دخول')
+
+@app.get('/api/v1/admin/store-products')
+async def ramzon_admin_products(request: Request):
+    _check_admin(request);_refresh()
+    return {'products':STORE.get('ramzon_products',[])}
+
+@app.post('/api/v1/admin/store-products')
+async def ramzon_create_product(payload: RamzonProductIn,request: Request):
+    _check_admin(request);_validate_product_urls(payload);_refresh()
+    products=STORE.setdefault('ramzon_products',[])
+    new_id=max((int(x.get('id') or 0) for x in products),default=0)+1
+    product={'id':new_id,**payload.model_dump()}
+    products.append(product);_persist_now()
+    return {'ok':True,'product':product}
+
+@app.put('/api/v1/admin/store-products/{product_id}')
+async def ramzon_update_product(product_id:int,payload:RamzonProductIn,request:Request):
+    _check_admin(request);_validate_product_urls(payload);_refresh()
+    product=next((p for p in STORE.setdefault('ramzon_products',[]) if p.get('id')==product_id),None)
+    if product is None: raise HTTPException(404,'المنتج غير موجود')
+    product.update(payload.model_dump());_persist_now()
+    return {'ok':True,'product':product}
+
+@app.delete('/api/v1/admin/store-products/{product_id}')
+async def ramzon_delete_product(product_id:int,request:Request):
+    _check_admin(request);_refresh()
+    products=STORE.setdefault('ramzon_products',[])
+    if not any(p.get('id')==product_id for p in products):raise HTTPException(404,'المنتج غير موجود')
+    STORE['ramzon_products']=[p for p in products if p.get('id')!=product_id]
+    _persist_now()
+    return {'ok':True}
+
 @app.get("/health")
 async def health():
-    _refresh()
-    _info = _store_file_info()
-    merged_count = sum(
-        1 for v in STORE["vouchers"]
-        if len(_normalize_pairs(v)) > 1
-    )
-    used_count = sum(1 for v in STORE["vouchers"] if v.get("status") == "used")
-    out = {
-        "status": "ok",
-        "app": "admin",
-        "version": app.version,
-        "auth": "open",
-        "store_file": _info["path"],
-        "store_file_exists": _info["exists"],
-        "store_kind": _info["kind"],
-        "sim5_enabled": SIM5_ENABLED,
-        "sim5_base": SIM5_BASE,
-        "catalog_cached": _SIM5_CACHE["prices"]["data"] is not None,
-        "counts": {
-            "vouchers": len(STORE["vouchers"]),
-            "merged_vouchers": merged_count,
-            "used_vouchers": used_count,
-            "customers": len(STORE["customers"]),
-            "orders": len(STORE["orders"]),
-            "popular_services": len(STORE.get("popular_services", [])),
-        },
-        "features": {
-            "multi_pair_vouchers": True,
-            "matrix_generate": True,
-            "voucher_check_endpoint": True,
-            "voucher_label": True,
-            "used_vouchers_endpoint": True,
-            "popular_services_admin": True,
-            "blocked_countries": sorted(BLOCKED_COUNTRY_SLUGS),
-            "blocked_country_codes": sorted(BLOCKED_COUNTRY_CODES),
-            "access_codes": False,
-        },
-    }
-    if _info.get("version") is not None:
-        out["store_version"] = _info["version"]
-    if _info.get("size_bytes") is not None:
-        out["store_size_bytes"] = _info["size_bytes"]
-    return out
+    return {"status": "ok", "app": "admin", "version": app.version}
 
 
 # ══════════════════════════════════════════════════════════════
 # 8) Auth (توافقي)
 # ══════════════════════════════════════════════════════════════
 @app.post("/api/v1/admin/login")
-async def admin_login(payload: AdminLoginIn = None):
-    return {"ok": True, "token": "open"}
-
+async def admin_login(payload: AdminLoginIn):
+    if not ADMIN_SECRET:
+        raise HTTPException(503, "ADMIN_SECRET غير مضبوط")
+    if not payload.password or not secrets.compare_digest(payload.password.encode(), ADMIN_SECRET.encode()):
+        raise HTTPException(401, "كلمة المرور غير صحيحة")
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(COOKIE_NAME, _signed_session(), httponly=True, secure=True, samesite="strict", max_age=SESSION_SECONDS)
+    return resp
 
 @app.get("/api/v1/admin/whoami")
 async def admin_whoami(request: Request):
-    return {"ok": True, "email": ADMIN_EMAIL, "auth": "open"}
-
+    _check_admin(request)
+    return {"ok": True, "email": ADMIN_EMAIL, "auth": "password"}
 
 @app.post("/api/v1/admin/logout")
 async def admin_logout(request: Request):
-    return {"ok": True}
+    resp=JSONResponse({"ok": True})
+    resp.delete_cookie(COOKIE_NAME)
+    return resp
 
 
 # ══════════════════════════════════════════════════════════════
@@ -763,10 +812,12 @@ async def admin_list_vouchers(
         "total": len(vouchers),
         "unused": sum(1 for v in vouchers if v["status"] == "unused"),
         "used": sum(1 for v in vouchers if v["status"] == "used"),
+        "reserved": sum(1 for v in vouchers if v["status"] == "reserved"),
+        "retry": sum(1 for v in vouchers if v["status"] == "retry"),
         "expired": sum(1 for v in vouchers if v["status"] == "expired"),
         "disabled": sum(1 for v in vouchers if v["status"] == "disabled"),
         "total_value_unused": round(
-            sum(v["value"] for v in vouchers if v["status"] == "unused"), 2
+            sum(v["value"] for v in vouchers if v["status"] in ("unused", "retry")), 2
         ),
         "total_value_used": round(
             sum(v["value"] for v in vouchers if v["status"] == "used"), 2
@@ -1113,9 +1164,11 @@ async def admin_check_voucher(payload: VoucherCheckIn, request: Request):
     if not v:
         raise HTTPException(404, "الكود غير موجود")
 
-    if v["status"] != "unused":
+    if v["status"] not in ("unused", "retry"):
         status_ar = {
             "used": "مستخدم",
+            "reserved": "محجوز مؤقتًا",
+            "retry": "محاولة جديدة متاحة",
             "expired": "منتهي",
             "disabled": "معطّل",
         }.get(v["status"], v["status"])
@@ -1175,6 +1228,8 @@ async def admin_disable_voucher(voucher_id: int, request: Request):
     if v["status"] == "used":
         raise HTTPException(400, "لا يمكن تعطيل كود مستخدم")
     v["status"] = "disabled"
+    v["status_updated_at"] = datetime.now(timezone.utc).isoformat()
+    v.setdefault("status_events", []).append({"status":"disabled","at":v["status_updated_at"],"attempts":int(v.get("attempts") or 0)})
     _persist_now()
     return {"ok": True, "status": "disabled"}
 
