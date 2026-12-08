@@ -83,7 +83,8 @@ def _record_voucher_status(voucher: dict, status: str) -> None:
     timestamp = now_iso()
     voucher["status_updated_at"] = timestamp
     voucher.setdefault("status_events", []).append({
-        "status": status, "at": timestamp, "attempts": int(voucher.get("attempts") or 0)
+        "status": status, "at": timestamp, "attempts": int(voucher.get("attempts") or 0),
+        "pair": dict(voucher.get("used_on") or {})
     })
 
 
@@ -102,6 +103,8 @@ def _mark_voucher_used_on_sms(order: dict) -> bool:
     if v.get("reserved_order_id") != order["id"]:
         return False
     v["status"] = "used"
+    v["supplier_actual_usd"] = float(order.get("fivesim_cost") or 0)
+    v["used_on"] = {"country": order["country_slug"], "service": order["service_id"]}
     _record_voucher_status(v, "used")
     v["used_at"] = now_iso()
     v["reserved_order_id"] = None
@@ -349,6 +352,7 @@ async def create_order(payload: OrderCreate, request: Request):
     if voucher:
         voucher["status"] = "reserved"
         voucher["attempts"] = int(voucher.get("attempts") or 0) + 1
+        voucher["used_on"] = {"country": country["slug"], "service": service["id"]}
         _record_voucher_status(voucher, "reserved")
         voucher["reserved_order_id"] = order_id
         voucher["reserved_at"] = now.isoformat()
