@@ -1232,7 +1232,7 @@ function updateModePreviews() {
 function updateFinancialInfo() {
   const financialEl = document.getElementById('financial-info');
   if (!financialEl) return;
-  const pairs = document.querySelector('[name=gen-mode]:checked')?.value==='global' ? CATALOG.countries.flatMap(c=>c.services.filter(s=>s.available).map(s=>c.slug+':'+s.id)) : Array.from(MATRIX.selectedPairs);
+  const pairs = document.querySelector('[name=gen-mode]:checked')?.value==='global' ? pickerIndexV2().allPairs : Array.from(MATRIX.selectedPairs);
   const panel = document.getElementById('salla-pricing-panel');
   if (!pairs.length || !CATALOG?.countries) {
     financialEl.classList.add('hidden');
@@ -1244,8 +1244,7 @@ function updateFinancialInfo() {
   // أرقام المورد بالدولار، وكل كود يسمح بشراء رقم واحد.
   const catalogPair = key => {
     const [countryId, serviceId] = key.split(':');
-    const country = CATALOG.countries.find(x => x.slug === countryId);
-    return country?.services?.find(x => x.id === serviceId);
+    return pickerIndexV2().services.get(countryId)?.get(serviceId);
   };
   let unitCosts = [];
   if (mode === 'merged' || mode === 'global') {
