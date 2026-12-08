@@ -30,7 +30,7 @@ function sarV2(n) {
 }
 
 function cardsV2(items) {
-    return '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + items.map(([k, v]) => '<div class="p-3 bg-slate-800 border border-slate-700 rounded-xl"><small>' + escapeHtml(k) + '</small><div class="text-xl text-amber-300">' + escapeHtml(v) + '</div></div>').join('') + '</div>'
+    return '<div class="ramzon-summary-grid">' + items.map(([k, v]) => '<div class="ramzon-summary-card p-3 bg-slate-800 border border-slate-700 rounded-xl"><small>' + escapeHtml(k) + '</small><div class="text-xl text-amber-300">' + escapeHtml(v) + '</div></div>').join('') + '</div>'
 }
 
 function economicsV2(v) {
@@ -59,9 +59,9 @@ function totalsV2(vs) {
     });
     return [
         ['عدد الأكواد', String(vs.length)],
-        ['قيمة مبيعات الأكواد', sarV2(sales)],
-        ['التكاليف (تتضمن تقديرات)', sarV2(costs)],
-        ['الصافي التقديري', sarV2(sales - costs)],
+        ['قيمة مبيعات الأكواد', sarV2(vs.length && missing === vs.length ? null : sales)],
+        ['التكاليف (تتضمن تقديرات)', sarV2(vs.length && missing === vs.length ? null : costs)],
+        ['الصافي التقديري', sarV2(vs.length && missing === vs.length ? null : sales - costs)],
         ['أكواد بياناتها المالية ناقصة', String(missing)]
     ]
 }
@@ -93,10 +93,17 @@ async function refreshReportV2() {
 }
 
 function chartV2(rows, title) {
-    if (!rows.length) return '<p>' + title + ': لا توجد بيانات مسجلة لهذه الفترة</p>';
-    const max = Math.max(1, ...rows.map(x => x[1]));
-    const pts = rows.map(([d, v], i) => [55 + i * 620 / Math.max(1, rows.length - 1), 220 - v / max * 180]);
-    return '<figure class="bg-slate-800 p-4 rounded-xl"><figcaption>' + title + '</figcaption><svg role="img" aria-label="' + title + '" viewBox="0 0 720 270" style="width:100%;direction:ltr"><path d="M55 30V220H685" stroke="#94a3b8" fill="none"/><text x="5" y="35" fill="white" font-size="12">' + max.toFixed(1) + '</text><text x="25" y="220" fill="white">0</text><polyline points="' + pts.map(p => p.join(',')).join(' ') + '" stroke="#34d399" stroke-width="3" fill="none"/>' + pts.map((p, i) => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4" fill="#facc15"><title>' + rows[i][0] + ': ' + rows[i][1].toFixed(2) + '</title></circle>').join('') + '<text x="55" y="245" fill="white" font-size="12">' + rows[0][0] + '</text><text x="600" y="245" fill="white" font-size="12">' + rows.at(-1)[0] + '</text><text x="350" y="265" fill="white" font-size="12">الأيام</text></svg></figure>'
+    const valid = rows.filter(x => Number.isFinite(Number(x[1])) && Number.isFinite(Date.parse(x[0]))).sort((a,b)=>Date.parse(a[0])-Date.parse(b[0]));
+    if (!valid.length) return '<p class="p-4 text-slate-400">'+escapeHtml(title)+': لا توجد قراءات مسجلة في الفترة المختارة</p>';
+    const from = Date.parse(document.getElementById('report-from').value), to = Date.parse(document.getElementById('report-to').value);
+    const start = Math.min(from, Date.parse(valid[0][0])), end = Math.max(to, Date.parse(valid.at(-1)[0]));
+    const max = Math.max(1,...valid.map(x=>Number(x[1]))) * 1.1;
+    const x = d => 65+(end===start?300:(Date.parse(d)-start)/(end-start)*590);
+    const y = n => 210-Number(n)/max*165;
+    const labels = [...new Set([start, start+(end-start)/2, end])];
+    const ticks = [0,max/2,max];
+    const points = valid.map(([d,v])=>x(d)+','+y(v)).join(' ');
+    return '<figure class="ramzon-chart bg-slate-800 p-4 rounded-xl"><figcaption>'+escapeHtml(title)+'</figcaption>'+(valid.length===1?'<p class="text-xs text-slate-400 mt-2">قراءة واحدة مسجلة؛ يظهر تغير الرصيد بعد تسجيل قراءات إضافية.</p>':'')+'<svg role="img" aria-label="'+escapeHtml(title)+'" viewBox="0 0 720 265" style="width:100%;max-height:300px;direction:ltr">'+ticks.map(n=>'<path d="M65 '+y(n)+'H655" stroke="#334155"/><text x="55" y="'+(y(n)+4)+'" text-anchor="end" fill="#cbd5e1" font-size="12">'+n.toFixed(1)+'</text>').join('')+'<path d="M65 35V210H655" stroke="#94a3b8" fill="none"/>'+(valid.length>1?'<polyline points="'+points+'" stroke="#34d399" stroke-width="3" fill="none"/>':'')+valid.map(([d,v])=>'<circle cx="'+x(d)+'" cy="'+y(v)+'" r="4" fill="#facc15"><title>'+escapeHtml(d)+': '+Number(v).toFixed(2)+'</title></circle>').join('')+labels.map(d=>'<text x="'+x(new Date(d).toISOString().slice(0,10))+'" y="235" text-anchor="middle" fill="#cbd5e1" font-size="12">'+new Date(d).toISOString().slice(5,10)+'</text>').join('')+'<text x="360" y="258" text-anchor="middle" fill="#cbd5e1" font-size="12">الأيام</text></svg></figure>';
 }
 
 function renderReportsV2() {
@@ -274,14 +281,16 @@ function logoV2(s) {
         tiktok: 'tiktok',
         amazon: 'amazon',
         uber: 'uber',
-        microsoft: 'microsoft'
+        microsoft: 'microsoft', twitter: 'x', twitch: 'twitch', vinted: 'vinted', protonmail: 'protonmail', mcdonalds: 'mcdonalds', aliexpress: 'aliexpress', zalo: 'zalo'
     };
     return known[s] ? '<img alt="" style="width:20px;height:20px;display:inline-block" src="https://cdn.simpleicons.org/' + known[s] + '/94a3b8" onerror="this.hidden=true">' : '<span class="inline-block border rounded p-1 text-xs">' + escapeHtml(s.slice(0, 2).toUpperCase()) + '</span>'
 }
 
 function rangeV2(values) {
     const a = values.filter(x => x?.available && Number(x.cost) > 0).map(x => Number(x.cost));
-    return a.length ? riyal(Math.min(...a)) + ' — ' + riyal(Math.max(...a)) : 'غير متوفر'
+    if (!a.length) return 'غير متوفر';
+    const min=Math.min(...a), max=Math.max(...a);
+    return Math.abs(max-min)<0.000001 ? riyal(min) : riyal(min)+' — '+riyal(max)
 }
 const originalCountryV2 = renderCountryPicker,
     originalServiceV2 = renderServicePicker,
@@ -379,6 +388,7 @@ generateMatrix = async function(btn) {
 };
 
 function initDashboardV2() {
+    const style=document.createElement('style');style.textContent=`.ramzon-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;width:100%}.ramzon-summary-card{min-width:0}.ramzon-summary-card small{display:block;line-height:1.6;color:#94a3b8}.ramzon-summary-card .text-xl{white-space:nowrap;margin-top:8px;font-size:1.25rem}.ramzon-chart{width:100%;overflow:hidden}.ramzon-chart svg{display:block}#country-picker button,#service-picker button{flex-wrap:wrap;min-width:0}#country-picker button small,#service-picker button small{flex-basis:100%;font-size:10px;color:#fbbf24;text-align:right}#country-picker button .truncate,#service-picker button .truncate{overflow:visible;white-space:normal;overflow-wrap:anywhere}@media(max-width:480px){.ramzon-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ramzon-summary-card .text-xl{font-size:1rem}}`;document.head.append(style);
     navV2('products', '🛒 المنتجات', '<input type="hidden" id="product-id-v2"><div class="grid gap-3">' + [
         ['title', 'العنوان', 'text'],
         ['image_url', 'رابط الصورة', 'url'],
@@ -391,9 +401,11 @@ function initDashboardV2() {
     document.getElementById('report-to').value = today;
     document.getElementById('deposit-date').value = today;
     const used = document.getElementById('used-summary');
+    used.className='mb-4';
     used.insertAdjacentHTML('beforebegin', '<label>الشهر <input type="month" id="used-month-v2" class="bg-slate-900 p-2" onchange="renderCodesV2()"></label>');
     document.getElementById('used-month-v2').value = currentMonthV2();
     loadUsedVouchers = refreshReportV2;
+    document.getElementById('vouchers-summary').classList.add('hidden');
     document.getElementById('vouchers-summary').insertAdjacentHTML('beforebegin', '<div id="inventory-v2" class="mb-4"></div>');
     const popular = document.querySelector('[data-ramzon-page=popular]');
     popular.insertAdjacentHTML('afterbegin', '<div id="sales-ranking-v2" class="mb-4"></div>');
@@ -410,6 +422,13 @@ function initDashboardV2() {
         selector = ms.querySelector('.grid');
     ms.parentElement.insertBefore(selector, ms.parentElement.querySelector('#country-picker').parentElement);
     selector.id = 'modes-v2';
+    const heading=ms.querySelector('h3').parentElement;
+    selector.before(heading);
+    heading.querySelector('span').textContent='1';
+    const settingsHeading=document.createElement('h3');
+    settingsHeading.className='font-bold mb-3';
+    settingsHeading.textContent='إعدادات الكود والكمية';
+    ms.prepend(settingsHeading);
     selector.classList.remove('md:grid-cols-3');
     selector.classList.add('md:grid-cols-5');
     selector.insertAdjacentHTML('afterbegin', '<label class="border rounded-xl p-3"><input name="gen-mode" type="radio" value="global" onchange="onModeChange()"> كود موحد كلي</label>');
