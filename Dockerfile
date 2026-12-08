@@ -22,6 +22,7 @@ RUN pip install --upgrade pip && \
 COPY app/       ./app/
 COPY templates/ ./templates/
 COPY shared_storage.py  ./shared_storage.py
+COPY storage_merge.py ./storage_merge.py
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

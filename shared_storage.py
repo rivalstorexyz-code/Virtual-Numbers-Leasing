@@ -20,6 +20,11 @@
 """
 from __future__ import annotations
 
+from copy import deepcopy
+from storage_merge import merge_store
+
+_BASELINE = None
+
 import json
 import os
 import threading
@@ -179,6 +184,7 @@ def _normalize_dict_keys(data: dict) -> dict:
 # ══════════════════════════════════════════════════════════════
 def load_store() -> dict:
     """قراءة الحالة من DB (أو إنشاء الصف الافتراضي)."""
+    global _BASELINE
     with _pool.connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(_SELECT_SQL, (_ROW_ID,))
@@ -186,12 +192,14 @@ def load_store() -> dict:
             if row is None:
                 store = _default_store()
                 cur.execute(_UPSERT_SQL, (_ROW_ID, json.dumps(store)))
+                _BASELINE = deepcopy(store)
                 return store
             data = row["data"]
             if isinstance(data, str):
                 data = json.loads(data)
             data = _merge_defaults(data)
             data = _normalize_dict_keys(data)   # ✨ NEW — إصلاح جذر المشكلة
+            _BASELINE = deepcopy(data)
             return data
 
 
@@ -201,9 +209,19 @@ def reload_from_disk() -> dict:
 
 
 def _write_now(store: dict) -> None:
+    global _BASELINE
     with _pool.connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(_UPSERT_SQL, (_ROW_ID, json.dumps(store, default=str)))
+        with conn.transaction():
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(_SELECT_SQL.rstrip(';') + ' FOR UPDATE;', (_ROW_ID,))
+                row = cur.fetchone()
+                latest = row['data'] if row else _default_store()
+                if isinstance(latest, str): latest = json.loads(latest)
+                latest = _normalize_dict_keys(_merge_defaults(latest))
+                base = _BASELINE if _BASELINE is not None else latest
+                merged = merge_store(base, store, latest)
+                cur.execute(_UPSERT_SQL, (_ROW_ID, json.dumps(merged, default=str, allow_nan=False)))
+    _BASELINE = deepcopy(store)
 
 
 # ══════════════════════════════════════════════════════════════
@@ -225,14 +243,8 @@ def _do_save(store: dict) -> None:
 
 
 def schedule_save(store: dict) -> None:
-    global _SAVE_TIMER
-    with _LOCK:
-        if _SAVE_TIMER is not None:
-            _SAVE_TIMER.cancel()
-        t = threading.Timer(_SAVE_DELAY, _do_save, args=(store,))
-        t.daemon = True
-        t.start()
-        _SAVE_TIMER = t
+    # A serverless response must not leave its write in a mutable background timer.
+    save_now(store)
 
 
 def save_now(store: dict) -> None:
@@ -241,7 +253,7 @@ def save_now(store: dict) -> None:
         if _SAVE_TIMER is not None:
             _SAVE_TIMER.cancel()
             _SAVE_TIMER = None
-        _do_save(store)
+        _write_now(store)
 
 
 # ══════════════════════════════════════════════════════════════
