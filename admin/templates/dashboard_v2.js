@@ -355,6 +355,14 @@ function axisV2(country, service, checked) {
     renderMatrix()
 }
 renderMatrix = function() {
+    if(document.querySelector('[name=gen-mode]:checked')?.value==='global'){
+        document.getElementById('matrix-section').classList.add('hidden');
+        document.getElementById('mode-section').classList.remove('hidden');
+        document.getElementById('matrix-thead').replaceChildren();
+        document.getElementById('matrix-tbody').replaceChildren();
+        updateModePreviews();
+        return;
+    }
     originalMatrixV2();
     if (document.querySelector('[name=gen-mode]:checked')?.value === 'global') document.getElementById('matrix-section').classList.add('hidden');
     document.getElementById('mode-section').classList.remove('hidden');
@@ -373,6 +381,7 @@ renderMatrix = function() {
 const oldGenerateV2 = generateMatrix;
 generateMatrix = async function(btn) {
     const mode = document.querySelector('[name=gen-mode]:checked').value;
+    const previousSelection=mode==='global'?{countries:MATRIX.selectedCountries,services:MATRIX.selectedServices,pairs:MATRIX.selectedPairs}:null;
     if (mode === 'global') {
         MATRIX.selectedCountries = new Set(CATALOG.countries.map(c => c.slug));
         MATRIX.selectedServices = new Set(CATALOG.countries.flatMap(c => c.services.filter(s => s.available).map(s => s.id)));
@@ -408,7 +417,7 @@ generateMatrix = async function(btn) {
             adminFetch = prior
         }
     } else await oldGenerateV2(btn);
-    if (mode === 'global') document.querySelector('[name=gen-mode][value=global]').checked = true;
+    if (mode === 'global') {MATRIX.selectedCountries=previousSelection.countries;MATRIX.selectedServices=previousSelection.services;MATRIX.selectedPairs=previousSelection.pairs;document.querySelector('[name=gen-mode][value=global]').checked = true;}
     refreshReportV2()
 };
 
