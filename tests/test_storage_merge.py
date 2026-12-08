@@ -65,3 +65,12 @@ def test_transactional_save_preserves_remote_and_propagates_failure(monkeypatch)
     local['customers'][2]={'id':2}
     with pytest.raises(RuntimeError,match='write failed'): storage.save_now(local)
 
+
+    state['fail']=False
+    state['data']['vouchers'].extend([
+        {'code':'OLD-USED','status':'used','used_at':'2000-01-01T00:00:00+00:00'},
+        {'code':'OLD-NEW','status':'unused','created_at':'2000-01-01T00:00:00+00:00'},
+    ])
+    loaded=storage.load_store()
+    assert {v['code'] for v in loaded['vouchers']} == {'REMOTE','OLD-NEW'}
+    assert state['data']['voucher_archive'][0]['quantity']==1

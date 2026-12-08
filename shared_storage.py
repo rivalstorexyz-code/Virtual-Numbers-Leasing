@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from storage_merge import merge_store
+from voucher_retention import prune_used_vouchers, GUARD_SQL
 
 _BASELINE = None
 
@@ -110,6 +111,7 @@ def _ensure_schema() -> None:
                 END $$;
             """)
 
+            cur.execute(GUARD_SQL)
 
 _ensure_schema()
 
@@ -199,6 +201,14 @@ def load_store() -> dict:
                 data = json.loads(data)
             data = _merge_defaults(data)
             data = _normalize_dict_keys(data)   # ✨ NEW — إصلاح جذر المشكلة
+            if prune_used_vouchers(deepcopy(data)):
+                with conn.transaction():
+                    cur.execute(_SELECT_SQL.rstrip(';') + ' FOR UPDATE;', (_ROW_ID,))
+                    locked = cur.fetchone()['data']
+                    if isinstance(locked, str): locked = json.loads(locked)
+                    data = _normalize_dict_keys(_merge_defaults(locked))
+                    if prune_used_vouchers(data):
+                        cur.execute(_UPSERT_SQL, (_ROW_ID, json.dumps(data, default=str, allow_nan=False)))
             _BASELINE = deepcopy(data)
             return data
 
@@ -220,6 +230,7 @@ def _write_now(store: dict) -> None:
                 latest = _normalize_dict_keys(_merge_defaults(latest))
                 base = _BASELINE if _BASELINE is not None else latest
                 merged = merge_store(base, store, latest)
+                prune_used_vouchers(merged)
                 cur.execute(_UPSERT_SQL, (_ROW_ID, json.dumps(merged, default=str, allow_nan=False)))
     _BASELINE = deepcopy(store)
 

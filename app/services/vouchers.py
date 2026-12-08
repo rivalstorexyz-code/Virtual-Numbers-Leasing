@@ -67,7 +67,7 @@ def create_vouchers_batch(
 
         single = pairs[0] if len(pairs) == 1 else None
         voucher = {
-            "id": len(STORE["vouchers"]) + 1,
+            "id": max((int(v.get("id") or 0) for v in STORE["vouchers"]), default=0) + 1,
             "code": code,
             "value": float(value),
             "status": "unused",
