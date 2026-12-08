@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY shared_storage.py  ./shared_storage.py
 COPY storage_merge.py ./storage_merge.py
+COPY voucher_retention.py ./voucher_retention.py
 COPY admin/             ./admin/
 
 RUN mkdir -p /var/data

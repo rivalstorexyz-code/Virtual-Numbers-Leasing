@@ -45,7 +45,7 @@ function economicsV2(v) {
     }
 }
 
-function totalsV2(vs) {
+function totalsV2(vs, archive = []) {
     let sales = 0,
         costs = 0,
         missing = 0;
@@ -57,11 +57,13 @@ function totalsV2(vs) {
             costs += e.cost
         }
     });
+    archive.forEach(a=>{sales+=Number(a.sale_sar||0);costs+=Number(a.cost_sar||0);missing+=Number(a.missing||0)});
+    const count=vs.length+archive.reduce((n,a)=>n+Number(a.quantity||0),0);
     return [
-        ['عدد الأكواد', String(vs.length)],
-        ['قيمة مبيعات الأكواد', sarV2(vs.length && missing === vs.length ? null : sales)],
-        ['التكاليف (تتضمن تقديرات)', sarV2(vs.length && missing === vs.length ? null : costs)],
-        ['الصافي التقديري', sarV2(vs.length && missing === vs.length ? null : sales - costs)],
+        ['عدد الأكواد', String(count)],
+        ['قيمة مبيعات الأكواد', sarV2(count && missing === count ? null : sales)],
+        ['التكاليف (تتضمن تقديرات)', sarV2(count && missing === count ? null : costs)],
+        ['الصافي التقديري', sarV2(count && missing === count ? null : sales - costs)],
         ['أكواد بياناتها المالية ناقصة', String(missing)]
     ]
 }
@@ -115,6 +117,8 @@ function renderReportsV2() {
         return x && x >= from && x <= to
     };
     const vs = REPORT_V2.vouchers.filter(v => ['used', 'retry'].includes(v.status) && within(v.used_at || v.last_failure_at || v.status_updated_at) && (!q || (v.label || '').toLowerCase().includes(q) || (v.code || '').toLowerCase().includes(q)));
+    const archived=(REPORT_V2.archive||[]).filter(a=>within(a.day)&&(!q||(a.label||'').toLowerCase().includes(q)));
+    const names={};vs.forEach(v=>{const k=v.label||'بدون اسم';names[k]=(names[k]||0)+1});archived.forEach(a=>names[a.label]=(names[a.label]||0)+a.quantity);
     const days = {};
     if (from && to) {
         const cursor = new Date(from + 'T00:00:00Z'),
@@ -125,15 +129,12 @@ function renderReportsV2() {
         const d = dateV2(v.used_at);
         days[d] = (days[d] || 0) + 1
     });
+    archived.forEach(a=>days[a.day]=(days[a.day]||0)+a.quantity);
     const deposits = REPORT_V2.deposits.filter(x => within(x.date)).reduce((n, x) => n + x.amount_usd, 0);
     const wallet = REPORT_V2.wallet.filter(x => within(x.at));
-    document.getElementById('report-body').innerHTML = cardsV2([...totalsV2(vs), ['الشحن المسجل في الفترة', riyal(deposits)],
+    document.getElementById('report-body').innerHTML = cardsV2([...totalsV2(vs,archived), ['الشحن المسجل في الفترة', riyal(deposits)],
         ['آخر رصيد مرصود', REPORT_V2.wallet.length ? riyal(REPORT_V2.wallet.at(-1).balance) : 'غير مسجل']
-    ]) + '<p class="text-xs text-slate-400">المبيعات محسوبة بسعر الكود المحفوظ وليست تأكيد دفع من سلة. الرسوم تقديرية ما لم تُسجّل فعليًا. تاريخ الرصيد يبدأ من تسجيل القراءات؛ الشحن يسجّل من إيصالك.</p>' + chartV2(wallet.map(x => [dateV2(x.at), Number(x.balance) * EXCHANGE_FACTOR]), 'رصيد المحفظة بالريال') + chartV2(Object.entries(days).sort(), 'استخدام الأكواد') + cardsV2(Object.entries(vs.reduce((a, v) => {
-        const k = v.label || 'بدون اسم';
-        a[k] = (a[k] || 0) + 1;
-        return a
-    }, {})).map(([k, n]) => [k, String(n) + ' طلب']))
+    ]) + '<p class="text-xs text-slate-400">المبيعات محسوبة بسعر الكود المحفوظ وليست تأكيد دفع من سلة. الرسوم تقديرية ما لم تُسجّل فعليًا. تاريخ الرصيد يبدأ من تسجيل القراءات؛ الشحن يسجّل من إيصالك.</p>' + chartV2(wallet.map(x => [dateV2(x.at), Number(x.balance) * EXCHANGE_FACTOR]), 'رصيد المحفظة بالريال') + chartV2(Object.entries(days).sort(), 'استخدام الأكواد') + cardsV2(Object.entries(names).map(([k, n]) => [k, String(n) + ' طلب']))
 }
 async function depositV2() {
     const amount = Number(document.getElementById('deposit-amount').value),
@@ -159,7 +160,8 @@ function renderCodesV2() {
     const month = document.getElementById('used-month-v2').value;
     const vs = all.filter(v => ['used', 'retry'].includes(v.status) && dateV2(v.used_at || v.last_failure_at || v.status_updated_at).startsWith(month));
     USED_VOUCHERS = vs;
-    document.getElementById('used-summary').innerHTML = cardsV2(totalsV2(vs));
+    const archived=(REPORT_V2.archive||[]).filter(a=>a.day.startsWith(month));
+    document.getElementById('used-summary').innerHTML = cardsV2(totalsV2(vs,archived))+'<p class="text-xs text-slate-400 mt-2">الأكواد المستخدمة تُحذف بعد 45 يومًا من الاستخدام، وتبقى ملخصاتها في التقارير. الأكواد الجديدة لا تُحذف تلقائيًا.</p>';
     renderUsedVouchers()
 }
 async function productsV2() {
@@ -247,6 +249,7 @@ function renderSalesRankingV2() {
             counts[k] = (counts[k] || 0) + 1
         }
     });
+    (REPORT_V2.archive||[]).forEach(a=>{if(a.country&&a.service){const k=a.country+':'+a.service;counts[k]=(counts[k]||0)+a.quantity}});
     out.innerHTML = '<p>الأكثر استخدامًا عندنا — اختر لإضافته لواجهة العملاء</p>' + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => {
         const [c, s] = k.split(':');
         const country = CATALOG.countries.find(x => x.slug === c);

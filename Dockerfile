@@ -23,6 +23,7 @@ COPY app/       ./app/
 COPY templates/ ./templates/
 COPY shared_storage.py  ./shared_storage.py
 COPY storage_merge.py ./storage_merge.py
+COPY voucher_retention.py ./voucher_retention.py
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

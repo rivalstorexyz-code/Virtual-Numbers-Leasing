@@ -448,7 +448,7 @@ def _create_vouchers_batch(
         single = pairs[0] if len(pairs) == 1 else None
 
         v = {
-            "id": len(STORE["vouchers"]) + 1,
+            "id": max((int(v.get("id") or 0) for v in STORE["vouchers"]), default=0) + 1,
             "code": code,
             "value": float(value),
             "status": "unused",
@@ -490,7 +490,7 @@ def _normalize_pairs(v: dict) -> list[dict]:
 # ══════════════════════════════════════════════════════════════
 app = FastAPI(
     title="Ramzon SMS — Admin Panel",
-    version="3.3-session-display",
+    version="3.4-used-retention",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -1441,5 +1441,5 @@ async def wallet_deposit(payload: WalletDepositIn, request: Request):
 @app.get("/api/v1/admin/report-data")
 async def report_data(request: Request):
     _check_admin(request); _refresh()
-    return {"vouchers": STORE["vouchers"], "wallet": STORE.get("wallet_snapshots", []), "deposits": STORE.get("wallet_deposits", [])}
+    return {"vouchers": STORE["vouchers"], "wallet": STORE.get("wallet_snapshots", []), "deposits": STORE.get("wallet_deposits", []), "archive": STORE.get("voucher_archive", [])}
 
