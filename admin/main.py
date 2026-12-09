@@ -61,6 +61,8 @@ STATIC_DIR = ADMIN_DIR / "static"
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from voucher_lifecycle import reconcile_expired
+
 from shared_storage import (  # type: ignore
     load_store,
     schedule_save,
@@ -490,7 +492,7 @@ def _normalize_pairs(v: dict) -> list[dict]:
 # ══════════════════════════════════════════════════════════════
 app = FastAPI(
     title="Ramzon SMS — Admin Panel",
-    version="3.6.1-riyal-fields",
+    version="3.6.2-voucher-lifecycle",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -809,6 +811,8 @@ async def admin_list_vouchers(
     _check_admin(request)
     _refresh()
 
+    if await reconcile_expired(STORE, _sim5_get):
+        _persist_now()
     vouchers = STORE["vouchers"]
     now = datetime.now(timezone.utc)
     changed = False
@@ -1270,8 +1274,13 @@ async def admin_disable_voucher(voucher_id: int, request: Request):
     v = next((v for v in STORE["vouchers"] if v["id"] == voucher_id), None)
     if not v:
         raise HTTPException(404, "الكود غير موجود")
-    if v["status"] == "used":
-        raise HTTPException(400, "لا يمكن تعطيل كود مستخدم")
+    if v["status"] == "reserved":
+        if await reconcile_expired(STORE, _sim5_get, v["code"]):
+            _persist_now()
+        if v["status"] == "reserved":
+            raise HTTPException(409, "الرقم ما زال محجوزًا لدى المورد؛ انتظر تأكيد إلغائه قبل تعطيل الكود")
+    if v["status"] == "disabled":
+        return {"ok": True, "status": "disabled"}
     v["status"] = "disabled"
     v["status_updated_at"] = datetime.now(timezone.utc).isoformat()
     v.setdefault("status_events", []).append({"status":"disabled","at":v["status_updated_at"],"attempts":int(v.get("attempts") or 0)})
@@ -1441,5 +1450,7 @@ async def wallet_deposit(payload: WalletDepositIn, request: Request):
 @app.get("/api/v1/admin/report-data")
 async def report_data(request: Request):
     _check_admin(request); _refresh()
+    if await reconcile_expired(STORE, _sim5_get):
+        _persist_now()
     return {"vouchers": STORE["vouchers"], "wallet": STORE.get("wallet_snapshots", []), "deposits": STORE.get("wallet_deposits", []), "archive": STORE.get("voucher_archive", [])}
 

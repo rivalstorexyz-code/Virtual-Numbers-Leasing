@@ -8,12 +8,14 @@ BEGIN
  IF EXISTS (
   SELECT 1 FROM jsonb_array_elements(COALESCE(OLD.data->'vouchers','[]'::jsonb)) old_v
   WHERE NOT EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(NEW.data->'vouchers','[]'::jsonb)) new_v WHERE new_v->>'code'=old_v->>'code')
-  AND NOT CASE WHEN old_v->>'status'='used' AND pg_input_is_valid(old_v->>'used_at','timestamp with time zone')
+  AND NOT CASE WHEN (old_v->>'status'='used' OR (old_v->>'status'='disabled' AND old_v->>'used_at' IS NOT NULL)) AND pg_input_is_valid(old_v->>'used_at','timestamp with time zone')
    THEN (old_v->>'used_at')::timestamptz <= CURRENT_TIMESTAMP - INTERVAL '45 days' ELSE false END
  ) THEN RAISE EXCEPTION 'RAMZON_STALE_WRITE: only vouchers used at least 45 days ago may be removed'; END IF;
  IF EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(OLD.data->'vouchers','[]'::jsonb)) old_v
   JOIN jsonb_array_elements(COALESCE(NEW.data->'vouchers','[]'::jsonb)) new_v ON new_v->>'code'=old_v->>'code'
-  WHERE old_v->>'status'='used' AND new_v->>'status' IS DISTINCT FROM 'used')
+  WHERE (old_v->>'status'='used' OR (old_v->>'status'='disabled' AND old_v->>'used_at' IS NOT NULL))
+  AND (new_v->>'status' NOT IN ('used','disabled') OR new_v->>'status' IS NULL
+       OR new_v->>'used_at' IS DISTINCT FROM old_v->>'used_at'))
  THEN RAISE EXCEPTION 'RAMZON_STALE_WRITE: consumed voucher cannot be reset'; END IF;
  IF (SELECT COALESCE(sum((r->>'quantity')::bigint),0) FROM jsonb_array_elements(COALESCE(OLD.data->'voucher_archive','[]'::jsonb)) r)
  > (SELECT COALESCE(sum((r->>'quantity')::bigint),0) FROM jsonb_array_elements(COALESCE(NEW.data->'voucher_archive','[]'::jsonb)) r)
@@ -37,7 +39,7 @@ def prune_used_vouchers(store, now=None):
             if used.tzinfo is None: used = used.replace(tzinfo=timezone.utc)
         except (ValueError, TypeError):
             used = None
-        if voucher.get('status') == 'used' and used and used <= cutoff:
+        if voucher.get('status') in ('used', 'disabled') and used and used <= cutoff:
             removed.append((voucher, used))
         else:
             keep.append(voucher)

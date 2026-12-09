@@ -129,7 +129,7 @@ function renderReportsV2() {
         const x = dateV2(d);
         return x && x >= from && x <= to
     };
-    const vs = REPORT_V2.vouchers.filter(v => ['used', 'retry'].includes(v.status) && within(v.used_at || v.last_failure_at || v.status_updated_at) && (!q || (v.label || '').toLowerCase().includes(q) || (v.code || '').toLowerCase().includes(q)));
+    const vs = REPORT_V2.vouchers.filter(v => (v.status==='used'||v.status==='retry'||(v.status==='disabled'&&v.used_at)) && within(v.used_at || v.last_failure_at || v.status_updated_at) && (!q || (v.label || '').toLowerCase().includes(q) || (v.code || '').toLowerCase().includes(q)));
     const archived=(REPORT_V2.archive||[]).filter(a=>within(a.day)&&(!q||(a.label||'').toLowerCase().includes(q)));
     const names={};vs.forEach(v=>{const k=v.label||'بدون اسم';names[k]=(names[k]||0)+1});archived.forEach(a=>names[a.label]=(names[a.label]||0)+a.quantity);
     const days = {};
@@ -138,7 +138,7 @@ function renderReportsV2() {
             end = new Date(to + 'T00:00:00Z');
         for (let i = 0; cursor <= end && i < 3660; i++, cursor.setUTCDate(cursor.getUTCDate() + 1)) days[cursor.toISOString().slice(0, 10)] = 0;
     }
-    vs.filter(v => v.status === 'used').forEach(v => {
+    vs.filter(v => v.status === 'used'||(v.status==='disabled'&&v.used_at)).forEach(v => {
         const d = dateV2(v.used_at);
         days[d] = (days[d] || 0) + 1
     });
@@ -171,10 +171,11 @@ function renderCodesV2() {
     const inventory = all.filter(v => v.status === 'unused');
     document.getElementById('inventory-v2').innerHTML = cardsV2(totalsV2(inventory).map(([k, v]) => [k.replace('قيمة مبيعات الأكواد', 'قيمة بيع المخزون التقديرية').replace('الصافي التقديري', 'الربح المتوقع'), v]));
     const month = document.getElementById('used-month-v2').value;
-    const vs = all.filter(v => ['used', 'retry'].includes(v.status) && dateV2(v.used_at || v.last_failure_at || v.status_updated_at).startsWith(month));
+    const vs = all.filter(v => v.status !== 'unused' && (v.status === 'reserved' || dateV2(v.used_at || v.last_failure_at || v.status_updated_at || v.created_at).startsWith(month)));
+    vs.sort((a,b)=>Date.parse(b.used_at||b.last_failure_at||b.status_updated_at||b.created_at)-Date.parse(a.used_at||a.last_failure_at||a.status_updated_at||a.created_at));
     USED_VOUCHERS = vs;
     const archived=(REPORT_V2.archive||[]).filter(a=>a.day.startsWith(month));
-    document.getElementById('used-summary').innerHTML = cardsV2(totalsV2(vs,archived))+'<p class="text-xs text-slate-400 mt-2">الأكواد المستخدمة تُحذف بعد 45 يومًا من الاستخدام، وتبقى ملخصاتها في التقارير. الأكواد الجديدة لا تُحذف تلقائيًا.</p>';
+    document.getElementById('used-summary').innerHTML = cardsV2(totalsV2(vs.filter(v=>v.status==='used'||(v.status==='disabled'&&v.used_at)||v.status==='retry'),archived))+'<p class="text-xs text-slate-400 mt-2">الأكواد المستخدمة تُحذف بعد 45 يومًا من الاستخدام، وتبقى ملخصاتها في التقارير. الأكواد الجديدة لا تُحذف تلقائيًا.</p>';
     renderUsedVouchers()
 }
 async function productsV2() {
@@ -496,9 +497,9 @@ function initDashboardV2() {
     details.innerHTML = '<summary>تسعير سلة ورسوم بوابة الدفع</summary>';
     pricing.before(details);
     details.append(pricing);
-    document.getElementById('dashboard-stats').insertAdjacentHTML('afterend', '<p class="text-xs">أكواد حاول العملاء استخدامها ولم تصلهم رسالة التحقق.</p><button onclick="showAdminPage(\'codes\');document.getElementById(\'v-filter\').value=\'retry\';loadVouchers()">عرض الأكواد التي فشل استلامها</button>');
+    document.getElementById('dashboard-stats').insertAdjacentHTML('afterend', '<p class="text-xs">أكواد حاول العملاء استخدامها ولم تصلهم رسالة التحقق.</p><button onclick="showAdminPage(\'codes\');document.getElementById(\'used-month-v2\').value=currentMonthV2();renderCodesV2()">عرض الأكواد التي فشل استلامها</button>');
     document.querySelectorAll('h2').forEach(h => {
-        if (h.textContent.includes('المباعة /')) h.textContent = 'الأكواد المستخدمة'
+        if (h.textContent.includes('المباعة /')) h.textContent = 'الأكواد — المستخدمة والمحاولات'
     });
     const oldFinance = updateFinancialInfo;
     updateFinancialInfo = function() {

@@ -1,6 +1,8 @@
 """الطلبات: إنشاء، مزامنة، فحص، إنهاء، إلغاء."""
 from __future__ import annotations
 
+from voucher_lifecycle import record_status, voucher_for_order, mark_used, release_cancelled, reconcile_expired, is_expired
+
 import math
 import secrets
 
@@ -78,78 +80,17 @@ def _ensure_order_open(order: dict) -> None:
         )
 
 
-def _record_voucher_status(voucher: dict, status: str) -> None:
-    """Append an immutable audit entry for each new voucher state change."""
-    timestamp = now_iso()
-    voucher["status_updated_at"] = timestamp
-    voucher.setdefault("status_events", []).append({
-        "status": status, "at": timestamp, "attempts": int(voucher.get("attempts") or 0),
-        "pair": dict(voucher.get("used_on") or {})
-    })
+def _record_voucher_status(voucher, status):
+    record_status(voucher, status)
 
+def _voucher_for_order(order):
+    return voucher_for_order(STORE, order)
 
-def _voucher_for_order(order: dict) -> dict | None:
-    code = order.get("paid_by_voucher")
-    if not code:
-        return None
-    return next((v for v in STORE["vouchers"] if v.get("code") == code), None)
+def _mark_voucher_used_on_sms(order):
+    return mark_used(STORE, order)
 
-
-def _mark_voucher_used_on_sms(order: dict) -> bool:
-    """Consume only after a real SMS arrives from the supplier."""
-    v = _voucher_for_order(order)
-    if not v or v.get("status") != "reserved":
-        return False
-    if v.get("reserved_order_id") != order["id"]:
-        return False
-    v["status"] = "used"
-    v["supplier_actual_usd"] = float(order.get("fivesim_cost") or 0)
-    v["used_on"] = {"country": order["country_slug"], "service": order["service_id"]}
-    _record_voucher_status(v, "used")
-    v["used_at"] = now_iso()
-    v["reserved_order_id"] = None
-    v["used_on"] = {"country": order["country_slug"], "service": order["service_id"]}
-    # Give change from the prepaid voucher only after successful SMS delivery.
-    if not order.get("voucher_remainder_settled"):
-        remaining = round(float(v["value"]) - float(order["price"]), 2)
-        if remaining > 0:
-            customer = next((c for c in STORE["customers"].values() if c.get("id") == order["customer_id"]), None) if isinstance(STORE["customers"], dict) else next((c for c in STORE["customers"] if c.get("id") == order["customer_id"]), None)
-            if customer:
-                customer["balance"] += remaining
-                STORE["transactions"].append({
-                    "id": _next_id(STORE["transactions"]),
-                    "customer_id": order["customer_id"],
-                    "type": "voucher_remainder",
-                    "description": f"باقي كود {v['code']} بعد وصول الرسالة",
-                    "amount": remaining,
-                    "balance_after": customer["balance"],
-                    "created_at": now_iso(),
-                    "date": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"),
-                })
-        order["voucher_remainder_settled"] = True
-    return True
-
-
-def _release_voucher_after_supplier_cancel(order: dict) -> bool:
-    """Never release a voucher on a local timeout alone."""
-    v = _voucher_for_order(order)
-    if not v or v.get("status") != "reserved" or v.get("reserved_order_id") != order["id"]:
-        return False
-    if any(s.get("order_id") == order["id"] for s in STORE["sms"]):
-        return False
-    v["status"] = "retry"
-    _record_voucher_status(v, "retry")
-    v["reserved_order_id"] = None
-    v["used_by"] = None
-    v["used_at"] = None
-    v["used_on"] = None
-    v["last_failure"] = "لم تصل رسالة SMS"
-    v["last_failure_at"] = now_iso()
-    if not order.get("voucher_release_settled"):
-        STORE["owner_wallet"]["total_profit"] -= order.get("profit", 0.0)
-        STORE["owner_wallet"]["reserved_for_5sim"] -= order.get("fivesim_cost", 0.0)
-        order["voucher_release_settled"] = True
-    return True
+def _release_voucher_after_supplier_cancel(order):
+    return release_cancelled(STORE, order)
 
 
 def _has_sms(order: dict, provider_data: dict | None = None) -> bool:
@@ -162,6 +103,9 @@ def _has_sms(order: dict, provider_data: dict | None = None) -> bool:
 @router.post("/api/v1/orders")
 async def create_order(payload: OrderCreate, request: Request):
     refresh()
+    if payload.voucher_code:
+        if await reconcile_expired(STORE, sim5_get, payload.voucher_code):
+            persist_now()
     customer = await get_current_customer(request)
     cid = customer["id"]
 
@@ -463,20 +407,21 @@ async def check_order(order_id: int, request: Request):
     if _has_sms(order, data):
         _mark_voucher_used_on_sms(order)
     else:
-        created = datetime.fromisoformat((order.get("created_at") or now_iso()).replace("Z", "+00:00"))
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=timezone.utc)
-        elapsed = datetime.now(timezone.utc) - created
-        if elapsed >= timedelta(minutes=30) and order["status"] not in CLOSED_STATUSES:
-            # Supplier cancellation must succeed before permitting a new attempt.
-            try:
-                cancelled = await sim5_get(f"/user/cancel/{order['sim5_id']}", auth=True)
-                if isinstance(cancelled, dict) and cancelled.get("status") in CANCELLED_STATUSES and not cancelled.get("sms"):
-                    order["status"] = cancelled["status"]
-            except Sim5Error:
-                pass
-        if elapsed >= timedelta(minutes=30) and order["status"] in CANCELLED_STATUSES:
+        if order["status"] in CANCELLED_STATUSES:
             _release_voucher_after_supplier_cancel(order)
+        elif order.get("paid_by_voucher") and is_expired(order):
+            await reconcile_expired(STORE, sim5_get, order["paid_by_voucher"])
+        elif not order.get("paid_by_voucher"):
+            created = datetime.fromisoformat((order.get("created_at") or now_iso()).replace("Z", "+00:00"))
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) - created >= timedelta(minutes=30) and order["status"] not in CLOSED_STATUSES:
+                try:
+                    cancelled = await sim5_get(f"/user/cancel/{order['sim5_id']}", auth=True)
+                    if isinstance(cancelled, dict) and cancelled.get("status") in CANCELLED_STATUSES and not cancelled.get("sms"):
+                        order["status"] = cancelled["status"]
+                except Sim5Error:
+                    pass
     persist_now()
 
     return {

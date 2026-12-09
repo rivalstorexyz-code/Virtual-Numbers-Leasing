@@ -24,6 +24,7 @@ COPY templates/ ./templates/
 COPY shared_storage.py  ./shared_storage.py
 COPY storage_merge.py ./storage_merge.py
 COPY voucher_retention.py ./voucher_retention.py
+COPY voucher_lifecycle.py ./voucher_lifecycle.py
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
