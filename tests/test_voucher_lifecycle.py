@@ -19,7 +19,7 @@ def state():
                  created_at=(now-timedelta(minutes=16)).isoformat(),
                  expires=(now-timedelta(minutes=1)).isoformat())
     store = dict(vouchers=[voucher], orders=[order], sms=[], transactions=[],
-                 customers=[dict(id=1, balance=0)], numbers=[dict(sim5_id=100, status='active')],
+                 customers=[dict(id=1, balance=0)], numbers=[dict(id=1, sim5_id=100, status='active')],
                  owner_wallet=dict(total_profit=1, reserved_for_5sim=5))
     return store, voucher, order
 
