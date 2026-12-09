@@ -4,7 +4,9 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 
 from app.config import GUEST_MODE
-from app.core.storage import refresh
+from app.core.storage import STORE, refresh, persist_now
+from voucher_lifecycle import reconcile_expired
+from app.services.sim5 import sim5_get
 from app.deps import get_current_customer
 from app.models.schemas import VoucherCheck
 from app.services.sim5 import is_country_blocked, mentions_supplier
@@ -29,6 +31,8 @@ async def check_voucher_compat(payload: VoucherCheck, request: Request):
     if not GUEST_MODE:
         await get_current_customer(request)
 
+    if await reconcile_expired(STORE, sim5_get, payload.code):
+        persist_now()
     v = validate_voucher(payload.code)
     pairs = v["allowed_pairs"]
     selected_pair = None

@@ -393,6 +393,25 @@ def test_voucher_reserves_without_changing_balance(ctx, monkeypatch):
     assert voucher["reserved_order_id"] == r.json()["id"]
 
 
+def test_retry_starts_next_numbered_attempt_without_cash_credit(ctx, monkeypatch):
+    from tests.test_voucher_lifecycle import state
+    store, voucher, old_order = state()
+    ctx.store.update(store)
+    ctx.sim5.return_value = {"status": "CANCELED", "sms": []}
+    import asyncio
+    assert asyncio.run(orders.reconcile_expired(ctx.store, ctx.sim5, voucher["code"]))
+    assert voucher['status']=='retry' and voucher['attempts']==3
+    monkeypatch.setattr(orders, "validate_voucher", lambda code: voucher)
+    monkeypatch.setattr(orders, "voucher_allows", lambda *args: True)
+    _with_sale_price(monkeypatch, lambda cost: cost+1)
+    ctx.sim5.return_value=_buy_ok()
+    r=ctx.client.post('/api/v1/orders',json={**PAYLOAD,'voucher_code':voucher['code']})
+    assert r.status_code==200,r.text
+    assert voucher['status']=='reserved' and voucher['attempts']==4
+    assert voucher['reserved_order_id']==2
+    assert ctx.customer['balance']==50
+
+
 def test_voucher_insufficient_rejected_early_keeps_voucher(ctx, monkeypatch):
     """
     كود قيمته 3.0، sale_price = 7.0 → رفض مبكر.

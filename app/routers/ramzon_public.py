@@ -5,7 +5,9 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from app.config import TEMPLATES_DIR
-from app.core.storage import STORE, refresh
+from app.core.storage import STORE, refresh, persist_now
+from voucher_lifecycle import reconcile_expired
+from app.services.sim5 import sim5_get
 from app.services.sim5 import mentions_supplier
 from app.services.vouchers import normalize_voucher_pairs
 
@@ -47,6 +49,8 @@ async def voucher_status(payload: CodeStatusInput):
     record=next((v for v in STORE.get('vouchers', []) if v.get('code') == code), None)
     if record is None:
         raise HTTPException(status_code=404,detail='الكود غير موجود')
+    if await reconcile_expired(STORE, sim5_get, code):
+        persist_now()
     status=record.get('status','unused')
     expires=record.get('expires_at')
     if status in ('unused','retry') and expires:

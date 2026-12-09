@@ -53,6 +53,7 @@
       <nav id="ramzon-nav" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-2" aria-label="التنقل بين أقسام الإدارة">
         <button data-page="home" class="ramzon-nav-item">🏠 الرئيسية</button>
         <button data-page="generate" class="ramzon-nav-item">🎟️ توليد الأكواد</button>
+        <button data-page="warehouse" class="ramzon-nav-item">📦 مستودع الأكواد</button>
         <button data-page="codes" class="ramzon-nav-item">🧾 الأكواد</button>
         <button data-page="history" class="ramzon-nav-item">🕓 السجل</button>
         <button data-page="popular" class="ramzon-nav-item">🔥 الأكثر طلبًا</button>
@@ -435,18 +436,10 @@
       <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
         <h2 class="text-lg font-bold flex items-center gap-2">
           <span class="w-1 h-5 bg-gradient-to-b from-blue-400 to-indigo-500 rounded-full"></span>
-          🆕 الأكواد الجديدة
+          📦 مستودع الأكواد
         </h2>
         <div class="flex items-center gap-2 flex-wrap">
-          <select id="v-filter" onchange="loadVouchers()" class="text-xs bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 outline-none">
-            <option value="unused">الجديدة فقط</option>
-            <option value="unused">غير مستخدمة</option>
-            <option value="used">مستخدمة</option>
-            <option value="reserved">محجوزة مؤقتًا</option>
-            <option value="retry">محاولة جديدة</option>
-            <option value="expired">منتهية</option>
-            <option value="disabled">معطّلة</option>
-          </select>
+          <input id="v-filter" type="hidden" value="unused">
           <button onclick="loadVouchers(this)" class="text-xs font-bold text-blue-400 hover:text-blue-300 border border-slate-700 hover:border-blue-500/50 px-3 py-1.5 rounded-lg transition-colors">🔄 تحديث</button>
         </div>
       </div>
@@ -519,11 +512,12 @@
               <th class="px-3 py-2.5">الاسم</th>
               <th class="px-3 py-2.5">قيمة الكود</th>
               <th class="px-3 py-2.5">استُخدم على</th>
-              <th class="px-3 py-2.5">تاريخ الاستخدام</th>
+              <th class="px-3 py-2.5">الحالة / تاريخ الاستخدام</th>
+              <th class="px-3 py-2.5">الإجراء</th>
             </tr>
           </thead>
           <tbody id="used-tbody" class="divide-y divide-slate-700/50">
-            <tr><td colspan="5" class="px-3 py-8 text-center text-slate-500">لا توجد أكواد مستخدمة بعد</td></tr>
+            <tr><td colspan="6" class="px-3 py-8 text-center text-slate-500">لا توجد أكواد مستخدمة بعد</td></tr>
           </tbody>
         </table>
       </div>
@@ -1675,7 +1669,7 @@ window.addEventListener('beforeunload', (e) => {
 async function loadVouchers(btn) {
   if (btn) btn.disabled = true;
   try {
-    const statusFilter = document.getElementById('v-filter').value;
+    const statusFilter = 'unused';
     const url = '/api/v1/admin/vouchers' + (statusFilter ? '?status_filter=' + statusFilter : '');
     const r = await adminFetch(url);
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -1769,7 +1763,7 @@ async function disableVoucher(id) {
     const r = await adminFetch(`/api/v1/admin/vouchers/${id}/disable`, { method: 'POST' });
     if (r.ok) {
       toast('✅ تم تعطيل الكود', 'success');
-      loadVouchers();
+      await Promise.all([loadVouchers(), loadUsedVouchers(), loadDashboard()]);
     } else {
       const d = await r.json();
       toast('❌ ' + (d.detail || 'فشل'), 'error');
@@ -1843,7 +1837,7 @@ function renderUsedVouchers() {
   });
 
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="px-3 py-8 text-center text-slate-500">لا نتائج</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="px-3 py-8 text-center text-slate-500">لا نتائج</td></tr>';
     return;
   }
 
@@ -1871,7 +1865,8 @@ function renderUsedVouchers() {
         <td class="px-3 py-2 text-slate-300 text-[11px]">${escapeHtml(v.label || '—')}</td>
         <td class="px-3 py-2 font-bold text-amber-400">${riyal(v.value)}</td>
         <td class="px-3 py-2">${usedOnHtml}</td>
-        <td class="px-3 py-2 text-slate-500 text-[10px]">${usedAt} ${v.status==='retry'?' · محاولة ('+Number(v.attempts||1)+')':' · مستخدم'}</td>
+        <td class="px-3 py-2 text-slate-500 text-[10px]">${usedAt} · ${escapeHtml(({used:'مستخدم',retry:'تمت المحاولة ('+Number(v.attempts||1)+')',reserved:'بانتظار SMS',disabled:'معطّل',expired:'منتهي'})[v.status]||v.status)}</td>
+        <td class="px-3 py-2">${v.status!=='disabled'?`<button onclick="disableVoucher(${Number(v.id)})" class="text-red-400 border border-red-500/30 rounded-lg px-2 py-1">تعطيل</button>`:'—'}</td>
       </tr>
     `;
   }).join('');
@@ -1907,7 +1902,7 @@ function setupAdminSections() {
   document.getElementById('exchange-factor').value=EXCHANGE_FACTOR;
   const main=document.getElementById('ramzon-main');
   const sections=Array.from(document.querySelectorAll('#ramzon-dynamic-pages ~ section'));
-  const keys=['home','generate','popular','pricing','codes','codes'];
+  const keys=['home','generate','popular','pricing','warehouse','codes'];
   sections.forEach((node,i)=>{
     node.classList.add('ramzon-page');
     node.dataset.ramzonPage=keys[i]||'home';
