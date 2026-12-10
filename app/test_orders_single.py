@@ -439,6 +439,32 @@ def test_voucher_insufficient_rejected_early_keeps_voucher(ctx, monkeypatch):
     ctx.sim5.assert_not_called()           # لا buy ولا cancel
 
 
+@pytest.mark.parametrize('hidden',[True,False])
+def test_old_voucher_rejection_never_discloses_amounts(ctx,monkeypatch,hidden):
+    v=dict(code='OFFLINE-OLD',value=.23,status='retry',attempts=4,allowed_pairs=[])
+    monkeypatch.setattr(orders,'validate_voucher',lambda code:v)
+    monkeypatch.setattr(orders,'voucher_allows',lambda *args:True)
+    monkeypatch.setattr(orders,'HIDE_PRICES_FROM_CUSTOMERS',hidden)
+    _with_sale_price(monkeypatch,lambda cost:.42)
+    r=ctx.client.post('/api/v1/orders',json={**PAYLOAD,'voucher_code':v['code']})
+    assert r.status_code==400
+    assert not any(x in r.text for x in ['$','0.42','0.23','5SIM','5sim','SIM5'])
+    assert v['status']=='retry' and v['attempts']==4
+    ctx.sim5.assert_not_called()
+
+
+def test_post_purchase_price_change_error_is_also_private(ctx,monkeypatch):
+    v=dict(code='OFFLINE-OLD',value=.23,status='retry',allowed_pairs=[])
+    monkeypatch.setattr(orders,'validate_voucher',lambda code:v)
+    monkeypatch.setattr(orders,'voucher_allows',lambda *args:True)
+    monkeypatch.setattr(orders,'calculate_sale_price',lambda cost:.2 if cost==5 else .42)
+    ctx.sim5.side_effect=[_buy_ok(price=6),dict(status='CANCELED')]
+    r=ctx.client.post('/api/v1/orders',json={**PAYLOAD,'voucher_code':v['code']})
+    assert r.status_code==400
+    assert not any(x in r.text for x in ['$','0.42','0.23','5SIM','5sim'])
+    assert ctx.sim5.call_args_list[-1].args[0].startswith('/user/cancel/')
+
+
 def test_voucher_wrong_pair_rejected(ctx, monkeypatch):
     voucher = {"code": "V-X", "value": 10.0, "status": "unused",
                "allowed_pairs": [{"country": "usa", "service": "whatsapp"}]}

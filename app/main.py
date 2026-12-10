@@ -5,6 +5,9 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from app.services.customer_privacy import customer_error
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -133,13 +136,20 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Jamal Solutions — Customer Portal",
     description="Virtual Numbers Platform",
-    version="1.9.3",
+    version="1.9.4-private-errors-delivery-rate",
     lifespan=lifespan,
     # Keep route metadata private on hosted and local instances.
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
 )
+
+@app.exception_handler(StarletteHTTPException)
+async def customer_http_error(request, exc):
+    return JSONResponse(status_code=exc.status_code,
+                        content={"detail": customer_error(exc.detail, HIDE_PRICES_FROM_CUSTOMERS)},
+                        headers=exc.headers)
+
 
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

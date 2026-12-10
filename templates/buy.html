@@ -569,6 +569,7 @@
                 <div class="flex-1 min-w-0">
                   <div class="text-sm font-bold text-slate-700 truncate">{{ c.name }}</div>
                   <div class="text-[10px] text-slate-400">{{ c.services_count }} خدمة</div>
+                  <span class="country-delivery-rate hidden text-[10px] text-emerald-700"></span>
                 </div>
               </button>
               {% endfor %}
@@ -609,6 +610,11 @@
                 <span class="text-sm text-slate-500">الكمية المتاحة</span>
                 <span id="confirm-count" class="text-sm font-bold text-slate-700">—</span>
               </div>
+              <div class="flex items-center justify-between py-2 border-t border-slate-200">
+                <span class="text-sm text-slate-500">نسبة استلام الكود</span>
+                <span id="confirm-delivery-rate" class="text-sm font-bold text-emerald-700">اختر الدولة والبرنامج</span>
+              </div>
+              <p class="text-[10px] text-slate-400 mt-1">نسبة إحصائية متغيرة وليست ضمانًا للاستلام. تتحدث تلقائيًا مع بيانات الخدمة.</p>
             </div>
 
             <div class="bg-rose-50 border border-rose-200 rounded-xl p-3 mb-4">
@@ -953,7 +959,7 @@
         out.className = 'p-3 rounded-lg text-xs bg-emerald-50 text-emerald-800';
         out.innerHTML = `
           ✅ <b>الكود صالح!</b><br>
-          💰 القيمة: $${Number(d.value).toFixed(2)}<br>
+          {% if not hide_prices %}💰 القيمة: $${Number(d.value).toFixed(2)}<br>{% endif %}
           📅 ينتهي: ${new Date(d.expires_at).toLocaleDateString('ar-EG')}
           ${pairsHtml}
         `;
@@ -964,7 +970,7 @@
         }
       } else {
         out.className = 'p-3 rounded-lg text-xs bg-red-50 text-red-800';
-        out.textContent = '❌ ' + (d.detail || 'الكود غير صالح');
+        out.textContent = '❌ ' + customerMessage(d.detail || 'الكود غير صالح');
       }
     } catch (e) {
       out.className = 'p-3 rounded-lg text-xs bg-red-50 text-red-800';
@@ -1048,7 +1054,7 @@
       });
       const data = await response.json();
       if (sequence !== voucherRequestSequence) return;
-      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'الكود غير صالح');
+      if (!response.ok) throw new Error(customerMessage(typeof data.detail === 'string' ? data.detail : 'الكود غير صالح'));
       verifiedVoucher = {code, allowed_pairs:Array.isArray(data.allowed_pairs) ? data.allowed_pairs : []};
       const matchingCountries = COUNTRIES.filter(c => voucherAllowsCountry(c));
       const matchingPrograms = ALL_SERVICES.filter(s => voucherAllowsService(s.id));
@@ -1106,6 +1112,40 @@
     return Array.from(map.values());
   })();
 
+  function deliveryRateText(service) {
+    const raw = service?.delivery_rate;
+    const rate = raw == null ? NaN : Number(raw);
+    return Number.isFinite(rate) && rate >= 0 && rate <= 100 ? 'نسبة الاستلام: ' + rate.toLocaleString('ar-SA', {maximumFractionDigits:2}) + '٪' : 'نسبة الاستلام: غير متاحة';
+  }
+
+  function updateDeliveryRateBadges() {
+    document.querySelectorAll('.service-btn').forEach(btn => {
+      const rate = btn.querySelector('.service-delivery-rate');
+      if (rate) { rate.hidden = !selectedCountry; rate.textContent = deliveryRateText(getAvailability(selectedCountry, btn.dataset.id)); }
+    });
+    document.querySelectorAll('.country-btn').forEach(btn => {
+      const rate = btn.querySelector('.country-delivery-rate');
+      if (rate) { rate.classList.toggle('hidden', !selectedService); rate.textContent = deliveryRateText(getAvailability(COUNTRIES.find(c=>c.slug===btn.dataset.slug), selectedService?.id)); }
+    });
+  }
+
+  let deliveryRefreshBusy = false;
+  async function refreshDeliveryRates() {
+    if (document.hidden || deliveryRefreshBusy) return;
+    deliveryRefreshBusy = true;
+    try {
+      const response = await fetch('/api/v1/prices', {cache:'no-store'});
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!data.ok || !Array.isArray(data.countries)) return;
+      const fresh = new Map(data.countries.map(c=>[c.slug,c]));
+      COUNTRIES.forEach(c=>{ const next=fresh.get(c.slug); if(next) c.services=next.services; });
+      if (selectedCountry) selectedCountry.services = fresh.get(selectedCountry.slug)?.services || [];
+      refreshSelection();
+    } catch (_) { /* Keep the last published values during temporary network failures. */ }
+    finally { deliveryRefreshBusy = false; }
+  }
+
   function getAvailability(country, serviceId) {
     if (!country || !serviceId) return null;
     return (country.services || []).find(s => String(s.id) === String(serviceId)) || null;
@@ -1125,6 +1165,7 @@
       const m = getAvailability(c, selectedService && selectedService.id);
       b.classList.toggle('service-match', Boolean(selectedService && m && m.available && Number(m.count)>0));
     });
+    updateDeliveryRateBadges();
     updateConfirm();
   }
 
@@ -1168,7 +1209,11 @@
       const count = document.createElement('span');
       count.className = 'text-[10px] text-slate-500';
       count.textContent = available ? (selectedCountry ? shownCount + ' رقم متاح' : 'متاح في دول متعددة') : 'غير متوفر حاليًا';
-      btn.append(icon,name,count);
+      const rate = document.createElement("span");
+      rate.className = "service-delivery-rate text-[10px] text-emerald-700";
+      rate.hidden = !selectedCountry;
+      rate.textContent = deliveryRateText(matching);
+      btn.append(icon,name,count,rate);
       grid.appendChild(btn);
     });
     if (sorted.length > PREVIEW_COUNT) {
@@ -1224,6 +1269,7 @@
     set('confirm-country', (selectedCountry && selectedCountry.name) || 'اختر الدولة');
     set('confirm-service', (selectedService && selectedService.name) || 'اختر البرنامج');
     set('confirm-count', currentCount ? currentCount + ' رقم' : '—');
+    set('confirm-delivery-rate', selectedCountry && selectedService ? deliveryRateText(getAvailability(selectedCountry, selectedService.id)) : 'اختر الدولة والبرنامج');
   }
 
   function quickBuy(countrySlug, serviceId) {
@@ -1252,7 +1298,14 @@
     });
   }
 
+  function customerMessage(message) {
+    const text = typeof message === "string" ? message : "تعذّر إتمام الطلب حاليًا";
+    if (/\x35[\s_-]*\x73\x69\x6d|\x73\x69\x6d[\s_-]*\x35|\$|\b(?:USD|SAR|RUB)\b|(?:^|[\s\d])ر\.?\s*س\.?(?=$|\s|[،,.])|ريال|دولار/i.test(text)) return "تعذّر إتمام الطلب لهذا الخيار. اختر خيارًا آخر أو تواصل مع الدعم.";
+    return text;
+  }
+
   function showAlert(msg, type) {
+    msg = customerMessage(msg);
     type = type || 'info';
     const colors = { error:'bg-red-100 border-red-300 text-red-800', success:'bg-emerald-100 border-emerald-300 text-emerald-800', info:'bg-blue-100 border-blue-300 text-blue-800' };
     const div = document.createElement('div');
@@ -1381,7 +1434,7 @@
         const det = (typeof d.detail === 'string' ? d.detail : '').toLowerCase();
         if (det.includes('كود') || det.includes('voucher')) {
           const m = document.getElementById('orderVoucherMsg');
-          if (m) { m.textContent = '⚠️ ' + d.detail; m.className = 'text-[11px] text-red-700 mt-1.5'; }
+          if (m) { m.textContent = '⚠️ ' + customerMessage(d.detail); m.className = 'text-[11px] text-red-700 mt-1.5'; }
         }
       }
     } catch(e) {
@@ -1890,6 +1943,8 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     restoreActiveOrderAfterRefresh();
+    setInterval(refreshDeliveryRates, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDeliveryRates(); });
     document.querySelectorAll('[data-popular-item]').forEach((el,i) => el.dataset.popularIndex = i);
     hydrateServiceIcons(document);
     hydrateCountryFlags();

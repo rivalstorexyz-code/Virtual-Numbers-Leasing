@@ -28,6 +28,7 @@ from app.services.sim5 import (
     calculate_sale_price,
     is_country_blocked,
 )
+from app.services.customer_privacy import INSUFFICIENT_CODE
 from app.services.catalog import CATALOG_UNAVAILABLE
 from app.services.vouchers import validate_voucher, voucher_allows
 
@@ -174,18 +175,15 @@ async def create_order(payload: OrderCreate, request: Request):
 
     if voucher:
         available_balance = voucher["value"]
-        source_name = "الكود"
     else:
         if HIDE_BALANCE_FROM_CUSTOMERS and GUEST_MODE:
             raise HTTPException(400, "أدخل كود الشراء أولاً")
         available_balance = customer["balance"]
-        source_name = "رصيدك"
 
     if available_balance < expected_sale_price:
         raise HTTPException(
             400,
-            f"{source_name} غير كافٍ. المطلوب: ${expected_sale_price:.2f}، "
-            f"المتاح: ${available_balance:.2f}",
+            INSUFFICIENT_CODE if voucher else "رصيدك غير كافٍ لإتمام الطلب. تواصل مع الدعم.",
         )
 
     try:
@@ -231,8 +229,7 @@ async def create_order(payload: OrderCreate, request: Request):
                 pass
             raise HTTPException(
                 400,
-                f"قيمة الكود غير كافية. المطلوب: ${sale_price:.2f}، "
-                f"قيمة الكود: ${voucher['value']:.2f}",
+                INSUFFICIENT_CODE,
             )
     else:
         if customer["balance"] < sale_price:
@@ -242,8 +239,7 @@ async def create_order(payload: OrderCreate, request: Request):
                 pass
             raise HTTPException(
                 400,
-                f"رصيدك غير كافٍ. المطلوب: ${sale_price:.2f}، "
-                f"المتاح: ${customer['balance']:.2f}",
+                "رصيدك غير كافٍ لإتمام الطلب. تواصل مع الدعم.",
             )
 
     now = datetime.now(timezone.utc)
