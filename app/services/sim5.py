@@ -20,7 +20,7 @@ from app.config import (
 # ══════════════════════════════════════════════════════════════
 # Blocked countries
 # ══════════════════════════════════════════════════════════════
-_SUPPLIER_REFERENCE = re.compile(r"(?:5[\s_-]*sim|sim[\s_-]*5)", re.IGNORECASE)
+_SUPPLIER_REFERENCE = re.compile(r"(?<![a-z0-9])(?:5[\s_-]*sim|sim[\s_-]*5)(?![a-z0-9])", re.IGNORECASE)
 _SUPPLIER_HOST = (urlsplit(SIM5_BASE).hostname or "").lower()
 
 
@@ -257,7 +257,7 @@ async def build_live_catalog(force: bool = False) -> dict:
                 try:
                     cost = float(info.get("cost", 0))
                     count = int(info.get("count", 0))
-                    rate = float(info["rate"]) if info.get("rate") else None
+                    rate = float(info["rate"]) if info.get("rate") is not None else None
                 except (TypeError, ValueError):
                     continue
                 if count <= 0 or cost <= 0:

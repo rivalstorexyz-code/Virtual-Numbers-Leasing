@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.config import HIDE_PRICES_FROM_CUSTOMERS
+from app.services.customer_privacy import normalized_delivery_rate
 
 
 CATALOG_UNAVAILABLE = "تعذّر تحميل الخدمات المتاحة حاليًا. حاول لاحقًا."
@@ -20,6 +21,7 @@ def public_catalog(catalog: dict) -> dict:
             public_service = {
                 key: service[key] for key in ("id", "name", "icon", "count", "available")
             }
+            public_service["delivery_rate"] = normalized_delivery_rate(service.get("rate"))
             if HIDE_PRICES_FROM_CUSTOMERS:
                 public_service["price_hidden"] = True
             else:
