@@ -572,6 +572,7 @@
                 <div class="flex-1 min-w-0">
                   <div class="text-sm font-bold text-slate-700 truncate">{{ c.name }}</div>
                   <div class="text-[10px] text-slate-400">{{ c.services_count }} خدمة</div>
+                  <div class="country-rate hidden text-[10px] text-emerald-700 mt-1"></div>
                 </div>
               </button>
               {% endfor %}
@@ -1105,6 +1106,76 @@
     return (country.services || []).find(s => String(s.id) === String(serviceId)) || null;
   }
 
+  // The supplier's rate belongs to a specific country/service/operator pair.
+  // Never use a rate from an unavailable or voucher-denied option.
+  function availableSuccessRate(service) {
+    if (!service || !service.available || Number(service.count || 0) <= 0) return null;
+    if (service.rate === null || service.rate === undefined || service.rate === '') return null;
+    const value = Number(service.rate);
+    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+  }
+
+  function successRateLabel(service) {
+    const rate = availableSuccessRate(service);
+    return rate === null
+      ? 'نسبة الاستلام: غير متاحة'
+      : 'نسبة الاستلام: ' + rate.toLocaleString('ar-SA', {maximumFractionDigits:2}) + '٪';
+  }
+
+  function compareBySuccessRate(a, b) {
+    const availableA = Boolean(a && a.available && Number(a.count || 0) > 0);
+    const availableB = Boolean(b && b.available && Number(b.count || 0) > 0);
+    if (availableA !== availableB) return availableA ? -1 : 1;
+    const rateA = availableSuccessRate(a), rateB = availableSuccessRate(b);
+    if (rateA === null && rateB !== null) return 1;
+    if (rateA !== null && rateB === null) return -1;
+    if (rateA !== null && rateB !== null && rateA !== rateB) return rateB - rateA;
+    return 0;
+  }
+
+  // After choosing a service, sort countries by its actual delivery rate.
+  // Keep the same nodes/events, voucher restrictions, search and "show more".
+  function reorderCountries() {
+    const grid = document.getElementById('country-grid');
+    if (!grid) return;
+    const cards = Array.from(grid.querySelectorAll('.country-btn'));
+    const countriesBySlug = new Map(COUNTRIES.map((country, index) => [String(country.slug), {country, index}]));
+    cards.sort((a, b) => {
+      const aDenied = a.classList.contains('voucher-denied');
+      const bDenied = b.classList.contains('voucher-denied');
+      if (aDenied !== bDenied) return aDenied ? 1 : -1;
+      const countryA = countriesBySlug.get(a.dataset.slug)?.country;
+      const countryB = countriesBySlug.get(b.dataset.slug)?.country;
+      if (selectedService) {
+        const serviceA = voucherAllowsPair(countryA, selectedService.id) ? getAvailability(countryA, selectedService.id) : null;
+        const serviceB = voucherAllowsPair(countryB, selectedService.id) ? getAvailability(countryB, selectedService.id) : null;
+        const byRate = compareBySuccessRate(serviceA, serviceB);
+        if (byRate) return byRate;
+      }
+      return (countriesBySlug.get(a.dataset.slug)?.index ?? 999999) -
+             (countriesBySlug.get(b.dataset.slug)?.index ?? 999999);
+    });
+
+    let visibleIndex = 0;
+    cards.forEach(card => {
+      const country = countriesBySlug.get(card.dataset.slug)?.country;
+      card.dataset.countryIndex = card.classList.contains('voucher-denied') ? '999999' : String(visibleIndex++);
+      const rateNode = card.querySelector('.country-rate');
+      if (rateNode) {
+        if (selectedService) {
+          const matching = voucherAllowsPair(country, selectedService.id) ? getAvailability(country, selectedService.id) : null;
+          rateNode.textContent = successRateLabel(matching);
+          rateNode.classList.remove('hidden');
+        } else {
+          rateNode.textContent = '';
+          rateNode.classList.add('hidden');
+        }
+      }
+      grid.appendChild(card);
+    });
+    filterCountries(document.getElementById('countrySearch')?.value || '');
+  }
+
   function refreshSelection() {
     const matching = getAvailability(selectedCountry, selectedService && selectedService.id);
     currentCount = matching && matching.available ? Number(matching.count || 0) : 0;
@@ -1120,6 +1191,7 @@
       b.classList.toggle('service-match', Boolean(selectedService && m && m.available && Number(m.count)>0));
     });
     updateConfirm();
+    reorderCountries();
   }
 
   function selectCountry(slug, btn) {
@@ -1143,7 +1215,15 @@
     const term = document.getElementById('serviceSearch')?.value || '';
     grid.innerHTML = ''; moreWrap.classList.add('hidden'); moreWrap.innerHTML = '';
     empty.classList.toggle('hidden', ALL_SERVICES.some(s => voucherAllowsService(s.id)));
-    const sorted = sortByPopularity(ALL_SERVICES.filter(s => voucherAllowsService(s.id)), s => s.id);
+    const allowedServices = ALL_SERVICES.filter(s => voucherAllowsService(s.id));
+    const sorted = selectedCountry ? [...allowedServices].sort((a, b) => {
+      const aMatching = voucherAllowsPair(selectedCountry, a.id) ? getAvailability(selectedCountry, a.id) : null;
+      const bMatching = voucherAllowsPair(selectedCountry, b.id) ? getAvailability(selectedCountry, b.id) : null;
+      const byRate = compareBySuccessRate(aMatching, bMatching);
+      if (byRate) return byRate;
+      return serviceRank(a.id) - serviceRank(b.id) ||
+             String(a.id).localeCompare(String(b.id));
+    }) : sortByPopularity(allowedServices, s => s.id);
     sorted.forEach((s, idx) => {
       const matching = getAvailability(selectedCountry, s.id);
       const available = selectedCountry ? Boolean(voucherAllowsPair(selectedCountry,s.id) && matching && matching.available && Number(matching.count)>0) : Boolean(s.available);
@@ -1163,6 +1243,12 @@
       count.className = 'text-[10px] text-slate-500';
       count.textContent = available ? (selectedCountry ? shownCount + ' رقم متاح' : 'متاح في دول متعددة') : 'غير متوفر حاليًا';
       btn.append(icon,name,count);
+      if (selectedCountry) {
+        const rate = document.createElement('span');
+        rate.className = 'text-[10px] text-emerald-700 text-center';
+        rate.textContent = successRateLabel(available ? matching : null);
+        btn.appendChild(rate);
+      }
       grid.appendChild(btn);
     });
     if (sorted.length > PREVIEW_COUNT) {
