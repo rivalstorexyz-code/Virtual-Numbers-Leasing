@@ -951,7 +951,6 @@
         out.className = 'p-3 rounded-lg text-xs bg-emerald-50 text-emerald-800';
         out.innerHTML = `
           ✅ <b>الكود صالح!</b><br>
-          💰 القيمة: $${Number(d.value).toFixed(2)}<br>
           📅 ينتهي: ${new Date(d.expires_at).toLocaleDateString('ar-EG')}
           ${d.label ? `<br>🏷️ ${d.label}` : ''}
           ${pairsHtml}
