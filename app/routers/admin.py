@@ -47,7 +47,9 @@ async def admin_delivery_rate_audit(request: Request, service: str = "whatsapp")
 
     results = []
     for country in ("england", "france", "poland"):
-        rates = (raw.get(country) or {}).get(service) or {}
+        products = raw.get(country) or {}
+        rates = products.get(service) if isinstance(products, dict) else {}
+        rates = rates if isinstance(rates, dict) else {}
         selected = select_best_operator(rates)
         available = []
         for operator, info in rates.items():
