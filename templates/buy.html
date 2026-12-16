@@ -609,9 +609,17 @@
                 <span class="text-sm text-slate-500">الخدمة</span>
                 <span id="confirm-service" class="text-sm font-bold text-slate-700">—</span>
               </div>
-              <div class="flex items-center justify-between py-2">
+              <div class="flex items-center justify-between py-2 border-b border-slate-200">
                 <span class="text-sm text-slate-500">الكمية المتاحة</span>
                 <span id="confirm-count" class="text-sm font-bold text-slate-700">—</span>
+              </div>
+              <div class="flex items-center justify-between py-2 border-b border-slate-200">
+                <span class="text-sm text-slate-500">المشغّل المختار تلقائيًا</span>
+                <span id="confirm-operator" class="text-sm font-bold text-slate-700">—</span>
+              </div>
+              <div class="flex items-center justify-between py-2">
+                <span class="text-sm text-slate-500">نسبة استلام الكود</span>
+                <span id="confirm-rate" class="text-sm font-bold text-emerald-700">—</span>
               </div>
             </div>
 
@@ -1122,6 +1130,11 @@
       : 'نسبة الاستلام: ' + rate.toLocaleString('ar-SA', {maximumFractionDigits:2}) + '٪';
   }
 
+  function operatorLabel(service) {
+    if (!service || !service.available || Number(service.count || 0) <= 0 || !service.operator) return '';
+    return 'المشغّل: ' + String(service.operator);
+  }
+
   function compareBySuccessRate(a, b) {
     const availableA = Boolean(a && a.available && Number(a.count || 0) > 0);
     const availableB = Boolean(b && b.available && Number(b.count || 0) > 0);
@@ -1164,7 +1177,7 @@
       if (rateNode) {
         if (selectedService) {
           const matching = voucherAllowsPair(country, selectedService.id) ? getAvailability(country, selectedService.id) : null;
-          rateNode.textContent = successRateLabel(matching);
+          rateNode.textContent = [operatorLabel(matching), successRateLabel(matching)].filter(Boolean).join(' — ');
           rateNode.classList.remove('hidden');
         } else {
           rateNode.textContent = '';
@@ -1244,6 +1257,10 @@
       count.textContent = available ? (selectedCountry ? shownCount + ' رقم متاح' : 'متاح في دول متعددة') : 'غير متوفر حاليًا';
       btn.append(icon,name,count);
       if (selectedCountry) {
+        const operator = document.createElement('span');
+        operator.className = 'text-[10px] text-slate-500 text-center';
+        operator.textContent = operatorLabel(available ? matching : null);
+        if (operator.textContent) btn.appendChild(operator);
         const rate = document.createElement('span');
         rate.className = 'text-[10px] text-emerald-700 text-center';
         rate.textContent = successRateLabel(available ? matching : null);
@@ -1304,6 +1321,9 @@
     set('confirm-country', (selectedCountry && selectedCountry.name) || 'اختر الدولة');
     set('confirm-service', (selectedService && selectedService.name) || 'اختر البرنامج');
     set('confirm-count', currentCount ? currentCount + ' رقم' : '—');
+    const chosenOperator = getAvailability(selectedCountry, selectedService && selectedService.id);
+    set('confirm-operator', operatorLabel(chosenOperator).replace('المشغّل: ', '') || '—');
+    set('confirm-rate', successRateLabel(chosenOperator).replace('نسبة الاستلام: ', ''));
   }
 
   function quickBuy(countrySlug, serviceId) {
