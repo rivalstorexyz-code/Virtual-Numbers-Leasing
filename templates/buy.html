@@ -570,6 +570,7 @@
                   <div class="text-sm font-bold text-slate-700 truncate">{{ c.name }}</div>
                   <div class="text-[10px] text-slate-400">{{ c.services_count }} خدمة</div>
                   <span class="country-delivery-rate hidden text-[10px] text-emerald-700"></span>
+                  <span class="country-operator hidden text-[10px] text-slate-500"></span>
                 </div>
               </button>
               {% endfor %}
@@ -609,6 +610,10 @@
               <div class="flex items-center justify-between py-2">
                 <span class="text-sm text-slate-500">الكمية المتاحة</span>
                 <span id="confirm-count" class="text-sm font-bold text-slate-700">—</span>
+              </div>
+              <div class="flex items-center justify-between py-2 border-t border-slate-200">
+                <span class="text-sm text-slate-500">المشغّل الأعلى استلامًا</span>
+                <span id="confirm-operator" class="text-sm font-bold text-slate-700">—</span>
               </div>
               <div class="flex items-center justify-between py-2 border-t border-slate-200">
                 <span class="text-sm text-slate-500">نسبة استلام الكود</span>
@@ -1112,20 +1117,90 @@
     return Array.from(map.values());
   })();
 
+  function validAvailableRate(service) {
+    if (!service || !service.available || Number(service.count || 0) <= 0) return null;
+    const raw = service.delivery_rate;
+    if (raw === null || raw === undefined || raw === '') return null;
+    const rate = Number(raw);
+    return Number.isFinite(rate) && rate >= 0 && rate <= 100 ? rate : null;
+  }
+
   function deliveryRateText(service) {
-    const raw = service?.delivery_rate;
-    const rate = raw == null ? NaN : Number(raw);
-    return Number.isFinite(rate) && rate >= 0 && rate <= 100 ? 'نسبة الاستلام: ' + rate.toLocaleString('ar-SA', {maximumFractionDigits:2}) + '٪' : 'نسبة الاستلام: غير متاحة';
+    const rate = validAvailableRate(service);
+    return rate === null ? 'نسبة الاستلام: غير متاحة' :
+      'نسبة الاستلام: ' + rate.toLocaleString('ar-SA', {maximumFractionDigits:2}) + '٪';
+  }
+
+  function chosenOperatorText(service) {
+    if (!service || !service.available || Number(service.count || 0) <= 0) return '';
+    const name = String(service.operator || '').trim();
+    return name ? 'المشغّل: ' + (name.toLowerCase() === 'any' ? 'تلقائي' : name) : '';
+  }
+
+  function compareByDeliveryRate(a, b) {
+    const aReady = Boolean(a?.available && Number(a.count || 0) > 0);
+    const bReady = Boolean(b?.available && Number(b.count || 0) > 0);
+    if (aReady !== bReady) return aReady ? -1 : 1;
+    const ar = validAvailableRate(a), br = validAvailableRate(b);
+    if (ar === null && br !== null) return 1;
+    if (ar !== null && br === null) return -1;
+    return ar !== null && br !== null && ar !== br ? br - ar : 0;
+  }
+
+  // When the user selects a service, countries are sorted by the actual
+  // operator rate for that specific country/service. Keep voucher restrictions.
+  function reorderCountriesByDeliveryRate() {
+    const grid = document.getElementById('country-grid');
+    if (!grid) return;
+    const initialPosition = new Map(COUNTRIES.map((country, index) => [String(country.slug), index]));
+    const bySlug = new Map(COUNTRIES.map(country => [String(country.slug), country]));
+    const buttons = Array.from(grid.querySelectorAll('.country-btn'));
+    buttons.sort((a, b) => {
+      const aDenied = a.classList.contains('voucher-denied');
+      const bDenied = b.classList.contains('voucher-denied');
+      if (aDenied !== bDenied) return aDenied ? 1 : -1;
+      if (selectedService) {
+        const ca = bySlug.get(a.dataset.slug), cb = bySlug.get(b.dataset.slug);
+        const sa = voucherAllowsPair(ca, selectedService.id) ? getAvailability(ca, selectedService.id) : null;
+        const sb = voucherAllowsPair(cb, selectedService.id) ? getAvailability(cb, selectedService.id) : null;
+        const rank = compareByDeliveryRate(sa, sb);
+        if (rank) return rank;
+      }
+      return (initialPosition.get(a.dataset.slug) ?? 999999) -
+             (initialPosition.get(b.dataset.slug) ?? 999999);
+    });
+    let index = 0;
+    buttons.forEach(btn => {
+      btn.dataset.countryIndex = btn.classList.contains('voucher-denied') ? '999999' : String(index++);
+      grid.appendChild(btn);
+    });
+    filterCountries(document.getElementById('countrySearch')?.value || '');
   }
 
   function updateDeliveryRateBadges() {
     document.querySelectorAll('.service-btn').forEach(btn => {
+      const matching = getAvailability(selectedCountry, btn.dataset.id);
       const rate = btn.querySelector('.service-delivery-rate');
-      if (rate) { rate.hidden = !selectedCountry; rate.textContent = deliveryRateText(getAvailability(selectedCountry, btn.dataset.id)); }
+      if (rate) { rate.hidden = !selectedCountry; rate.textContent = deliveryRateText(matching); }
+      const operator = btn.querySelector('.service-operator');
+      if (operator) {
+        operator.hidden = !selectedCountry;
+        operator.textContent = chosenOperatorText(matching);
+      }
     });
     document.querySelectorAll('.country-btn').forEach(btn => {
+      const country = COUNTRIES.find(c => c.slug === btn.dataset.slug);
+      const matching = voucherAllowsPair(country, selectedService?.id) ? getAvailability(country, selectedService?.id) : null;
       const rate = btn.querySelector('.country-delivery-rate');
-      if (rate) { rate.classList.toggle('hidden', !selectedService); rate.textContent = deliveryRateText(getAvailability(COUNTRIES.find(c=>c.slug===btn.dataset.slug), selectedService?.id)); }
+      if (rate) {
+        rate.classList.toggle('hidden', !selectedService);
+        rate.textContent = deliveryRateText(matching);
+      }
+      const operator = btn.querySelector('.country-operator');
+      if (operator) {
+        operator.classList.toggle('hidden', !selectedService);
+        operator.textContent = chosenOperatorText(matching);
+      }
     });
   }
 
@@ -1141,6 +1216,7 @@
       const fresh = new Map(data.countries.map(c=>[c.slug,c]));
       COUNTRIES.forEach(c=>{ const next=fresh.get(c.slug); if(next) c.services=next.services; });
       if (selectedCountry) selectedCountry.services = fresh.get(selectedCountry.slug)?.services || [];
+      renderServices();
       refreshSelection();
     } catch (_) { /* Keep the last published values during temporary network failures. */ }
     finally { deliveryRefreshBusy = false; }
@@ -1165,6 +1241,7 @@
       const m = getAvailability(c, selectedService && selectedService.id);
       b.classList.toggle('service-match', Boolean(selectedService && m && m.available && Number(m.count)>0));
     });
+    reorderCountriesByDeliveryRate();
     updateDeliveryRateBadges();
     updateConfirm();
   }
@@ -1190,7 +1267,14 @@
     const term = document.getElementById('serviceSearch')?.value || '';
     grid.innerHTML = ''; moreWrap.classList.add('hidden'); moreWrap.innerHTML = '';
     empty.classList.toggle('hidden', ALL_SERVICES.some(s => voucherAllowsService(s.id)));
-    const sorted = sortByPopularity(ALL_SERVICES.filter(s => voucherAllowsService(s.id)), s => s.id);
+    const allowed = ALL_SERVICES.filter(s => voucherAllowsService(s.id));
+    const sorted = selectedCountry ? [...allowed].sort((a, b) => {
+      const matchA = voucherAllowsPair(selectedCountry, a.id) ? getAvailability(selectedCountry, a.id) : null;
+      const matchB = voucherAllowsPair(selectedCountry, b.id) ? getAvailability(selectedCountry, b.id) : null;
+      const byRate = compareByDeliveryRate(matchA, matchB);
+      return byRate || serviceRank(a.id) - serviceRank(b.id) ||
+             String(a.id).localeCompare(String(b.id));
+    }) : sortByPopularity(allowed, s => s.id);
     sorted.forEach((s, idx) => {
       const matching = getAvailability(selectedCountry, s.id);
       const available = selectedCountry ? Boolean(voucherAllowsPair(selectedCountry,s.id) && matching && matching.available && Number(matching.count)>0) : Boolean(s.available);
@@ -1213,7 +1297,11 @@
       rate.className = "service-delivery-rate text-[10px] text-emerald-700";
       rate.hidden = !selectedCountry;
       rate.textContent = deliveryRateText(matching);
-      btn.append(icon,name,count,rate);
+      const operator = document.createElement('span');
+      operator.className = 'service-operator text-[10px] text-slate-500';
+      operator.hidden = !selectedCountry;
+      operator.textContent = chosenOperatorText(matching);
+      btn.append(icon,name,count,rate,operator);
       grid.appendChild(btn);
     });
     if (sorted.length > PREVIEW_COUNT) {
@@ -1269,7 +1357,9 @@
     set('confirm-country', (selectedCountry && selectedCountry.name) || 'اختر الدولة');
     set('confirm-service', (selectedService && selectedService.name) || 'اختر البرنامج');
     set('confirm-count', currentCount ? currentCount + ' رقم' : '—');
-    set('confirm-delivery-rate', selectedCountry && selectedService ? deliveryRateText(getAvailability(selectedCountry, selectedService.id)) : 'اختر الدولة والبرنامج');
+    const selectedOffer = getAvailability(selectedCountry, selectedService?.id);
+    set('confirm-delivery-rate', selectedCountry && selectedService ? deliveryRateText(selectedOffer) : 'اختر الدولة والبرنامج');
+    set('confirm-operator', chosenOperatorText(selectedOffer).replace('المشغّل: ', '') || '—');
   }
 
   function quickBuy(countrySlug, serviceId) {
