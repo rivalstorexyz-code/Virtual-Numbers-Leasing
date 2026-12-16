@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.config import GUEST_MODE
+from app.config import GUEST_MODE, HIDE_PRICES_FROM_CUSTOMERS
 from app.core.storage import refresh
 from app.deps import get_current_customer
 from app.models.schemas import VoucherCheck
@@ -51,7 +51,7 @@ async def check_voucher_compat(payload: VoucherCheck, request: Request):
     return {
         "ok": True,
         "code": v["code"],
-        "value": v["value"],
+        **({} if HIDE_PRICES_FROM_CUSTOMERS else {"value": v["value"]}),
         "label": v.get("label", ""),
         "expires_at": v["expires_at"],
         "allowed_pairs": pairs,
