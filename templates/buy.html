@@ -1472,6 +1472,26 @@
     if (badge) badge.textContent = text;
   }
 
+  // A confirmed cancellation ends both countdown and SMS polling, not just the modal.
+  function showStoppedTimer(label = 'ملغي') {
+    cleanupSmsModal();
+    const timer = document.getElementById('smsTimerText');
+    if (timer) timer.textContent = label;
+    const bar = document.getElementById('smsTimerBar');
+    if (bar) {
+      bar.style.width = '0%';
+      bar.classList.remove('warning', 'danger');
+    }
+    const timerHead = document.querySelector('#smsTimerWrap .sms-timer-head .label');
+    if (timerHead) timerHead.textContent = 'حالة الرقم';
+    updateFloatingBadgeText(label);
+    if (CURRENT_ORDER) CURRENT_ORDER.status = 'CANCELED';
+    const actions = document.getElementById('smsActionButtons');
+    if (actions) actions.classList.add('hidden');
+    const waiting = document.getElementById('smsWaitingState');
+    if (waiting) waiting.classList.add('hidden');
+  }
+
   function reopenActiveOrderModal() {
     if (!CURRENT_ORDER?.id || orderVerificationCompleted) return;
     openSmsModal(CURRENT_ORDER.phone || '—', { resetSession: false });
@@ -1562,6 +1582,8 @@
     orderVerificationCompleted = false;
 
     if (resetSession) {
+      const timerHead = document.querySelector('#smsTimerWrap .sms-timer-head .label');
+      if (timerHead) timerHead.textContent = '⏳ الوقت المتبقي';
       smsApiUnavailableNotified = false;
       smsCodeReceived = false;
       smsReceivedCodes = [];
@@ -1632,7 +1654,8 @@
   }
 
   async function fetchSmsStatus() {
-    if (smsPollingBusy || !CURRENT_ORDER?.id || orderVerificationCompleted) return;
+    if (smsPollingBusy || !CURRENT_ORDER?.id || orderVerificationCompleted || ['CANCELED', 'CANCELLED', 'REFUNDED', 'BANNED'].includes(CURRENT_ORDER.status)) return;
+    const checkedOrderId = CURRENT_ORDER.id;
     smsPollingBusy = true;
     try {
       const response = await fetch(`/api/v1/orders/${encodeURIComponent(CURRENT_ORDER.id)}/check`, {
@@ -1649,6 +1672,8 @@
         return;
       }
       const data = await response.json();
+      // A cancellation or replacement may have completed while the request was in flight.
+      if (!CURRENT_ORDER || CURRENT_ORDER.id !== checkedOrderId || ['CANCELED', 'CANCELLED', 'REFUNDED', 'BANNED'].includes(CURRENT_ORDER.status)) return;
       const items = Array.isArray(data.codes) ? data.codes :
                     Array.isArray(data.sms) ? data.sms : [];
       for (const entry of items) {
@@ -1671,7 +1696,7 @@
           <p class="text-[11px] text-slate-400 mt-2">يمكنك الضغط على استبدال الرقم لطلب رقم جديد من نفس الدولة والخدمة.</p>
         `;
       } else if (!smsCodeReceived && (data.voucher_status === 'retry' || ['CANCELED', 'CANCELLED', 'REFUNDED'].includes(data.status))) {
-        cleanupSmsModal();
+        showStoppedTimer('ملغي');
         try { sessionStorage.removeItem('ramzon_active_order'); } catch (_) {}
         const waiting = document.getElementById('smsWaitingState');
         if (waiting) { waiting.classList.remove('hidden'); waiting.textContent = 'لم تصل رسالة SMS، ويمكنك استبدال الرقم أو إعادة المحاولة.'; }
@@ -1814,14 +1839,12 @@
       const response = await fetch(`/api/v1/orders/${encodeURIComponent(CURRENT_ORDER.id)}/cancel`, { method:'POST', headers: orderHeaders() });
       const data = await response.json();
       if (!response.ok) { showAlert(data.detail || 'تعذّر إلغاء الرقم من الخادم', 'error'); return; }
-      pauseSmsModalTimers();
-      document.getElementById('smsWaitingState').classList.add('hidden');
-      document.getElementById('smsActionButtons').classList.add('hidden');
+      showStoppedTimer('ملغي');
       document.getElementById('smsChangeNumberBtn').classList.remove('hidden');
       document.getElementById('smsCompletedState').classList.remove('hidden');
       document.getElementById('smsCompletedState').innerHTML = `
         <div class="inline-flex items-center gap-2 bg-red-50 text-red-700 border border-red-200 rounded-xl px-4 py-3 text-sm font-bold">
-          ❌ تم إلغاء الرقم — العداد متوقف
+          ❌ تم إلغاء الرقم — المؤقت متوقف
         </div>
       `;
       try { sessionStorage.removeItem('ramzon_active_order'); } catch (_) {}
