@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request
 
-from app.config import GUEST_MODE
+from app.config import GUEST_MODE, HIDE_PRICES_FROM_CUSTOMERS, HIDE_BALANCE_FROM_CUSTOMERS
 from app.core.storage import STORE, persist_now, refresh
 from app.core.state import now_iso
 from app.deps import get_current_customer
@@ -69,8 +69,8 @@ async def redeem_voucher(payload: VoucherRedeem, request: Request):
 
     return {
         "status": "success",
-        "value": voucher["value"],
-        "new_balance": customer["balance"],
+        **({} if HIDE_PRICES_FROM_CUSTOMERS else {"value": voucher["value"]}),
+        **({} if HIDE_BALANCE_FROM_CUSTOMERS else {"new_balance": customer["balance"]}),
         "allowed_pairs": voucher["allowed_pairs"],
     }
 
