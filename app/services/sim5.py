@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -246,19 +247,28 @@ async def build_live_catalog(force: bool = False) -> dict:
                 try:
                     cost = float(info.get("cost", 0))
                     count = int(info.get("count", 0))
-                    rate = float(info["rate"]) if info.get("rate") else None
-                except (TypeError, ValueError):
+                    raw_rate = info.get("rate")
+                    rate = float(raw_rate) if raw_rate is not None and raw_rate != "" else None
+                except (TypeError, ValueError, OverflowError):
                     continue
-                if count <= 0 or cost <= 0:
+                if not math.isfinite(cost) or count <= 0 or cost <= 0:
                     continue
-                if best is None or cost < best["fivesim_cost"]:
-                    best = {
-                        "fivesim_cost": cost,
-                        "cost": calculate_sale_price(cost),
-                        "count": count,
-                        "rate": rate,
-                        "operator": op_name,
-                    }
+                if rate is not None and (not math.isfinite(rate) or not 0 <= rate <= 100):
+                    rate = None
+                candidate = {
+                    "fivesim_cost": cost,
+                    "cost": calculate_sale_price(cost),
+                    "count": count,
+                    "rate": rate,
+                    "operator": op_name,
+                }
+                # Prioritize the operator with the highest reported SMS delivery rate.
+                # An unknown rate ranks below a known rate. For ties choose the cheaper
+                # operator, but do not change the margin formula or customer price visibility.
+                candidate_rank = (rate is not None, rate if rate is not None else -1, -cost)
+                if best is None or candidate_rank > best_rank:
+                    best = candidate
+                    best_rank = candidate_rank
 
             services.append({
                 "id": product_slug,
