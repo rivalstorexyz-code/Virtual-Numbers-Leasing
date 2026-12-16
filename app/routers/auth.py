@@ -10,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 from app.config import (
     GUEST_MODE,
     TEMPLATES_DIR,
+    HIDE_BALANCE_FROM_CUSTOMERS,
 )
 from app.core.storage import STORE, next_id, refresh, persist_now
 from app.core.state import is_safe_next, now_iso
@@ -121,7 +122,7 @@ async def login_with_code(payload: AccessCodeLogin, request: Request):
             "id": customer["id"],
             "name": customer["name"],
             "email": customer["email"],
-            "balance": customer["balance"],
+            **({} if HIDE_BALANCE_FROM_CUSTOMERS else {"balance": customer["balance"]}),
         },
     }
 
