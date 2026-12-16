@@ -1486,6 +1486,7 @@
     if (timerHead) timerHead.textContent = 'حالة الرقم';
     updateFloatingBadgeText(label);
     if (CURRENT_ORDER) CURRENT_ORDER.status = 'CANCELED';
+    setFloatingOrderButtonVisible(false);
     const actions = document.getElementById('smsActionButtons');
     if (actions) actions.classList.add('hidden');
     const waiting = document.getElementById('smsWaitingState');
@@ -1493,7 +1494,7 @@
   }
 
   function reopenActiveOrderModal() {
-    if (!CURRENT_ORDER?.id || orderVerificationCompleted) return;
+    if (!CURRENT_ORDER?.id || orderVerificationCompleted || ['CANCELED', 'CANCELLED', 'REFUNDED', 'BANNED'].includes(CURRENT_ORDER.status)) return;
     openSmsModal(CURRENT_ORDER.phone || '—', { resetSession: false });
   }
 
