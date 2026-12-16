@@ -5,6 +5,7 @@ from voucher_lifecycle import record_status, voucher_for_order, mark_used, relea
 
 import math
 import secrets
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from datetime import datetime, timezone, timedelta
 
@@ -34,6 +35,21 @@ from app.services.vouchers import validate_voucher, voucher_allows
 
 
 router = APIRouter()
+
+
+def _has_enough_money(available: float, required: float) -> bool:
+    """Compare money at cent precision, without changing prices or stored values.
+
+    A voucher stored as 0.13999999999999999 and a displayed price of 0.14
+    represent the same amount. Never reject one because of float artifacts.
+    """
+    try:
+        cent = Decimal("0.01")
+        balance = Decimal(str(available)).quantize(cent, rounding=ROUND_HALF_UP)
+        amount = Decimal(str(required)).quantize(cent, rounding=ROUND_HALF_UP)
+        return balance.is_finite() and amount.is_finite() and 0 <= amount <= balance
+    except (InvalidOperation, ValueError, TypeError, OverflowError):
+        return False
 
 
 # الحالات التي تُعتبر "مغلقة" — لا يجوز إلغاؤها أو إنهاؤها مرة أخرى
@@ -180,7 +196,7 @@ async def create_order(payload: OrderCreate, request: Request):
             raise HTTPException(400, "أدخل كود الشراء أولاً")
         available_balance = customer["balance"]
 
-    if available_balance < expected_sale_price:
+    if not _has_enough_money(available_balance, expected_sale_price):
         raise HTTPException(
             400,
             INSUFFICIENT_CODE if voucher else "رصيدك غير كافٍ لإتمام الطلب. تواصل مع الدعم.",
@@ -222,7 +238,7 @@ async def create_order(payload: OrderCreate, request: Request):
     # 🔒 إصلاح: فحص ما بعد الشراء يبقى كشبكة أمان
     # (السعر الفعلي من 5SIM قد يختلف عن المتوقع)
     if voucher:
-        if voucher["value"] < sale_price:
+        if not _has_enough_money(voucher["value"], sale_price):
             try:
                 await sim5_get(f"/user/cancel/{sim5_order['id']}", auth=True)
             except Exception:
@@ -232,7 +248,7 @@ async def create_order(payload: OrderCreate, request: Request):
                 INSUFFICIENT_CODE,
             )
     else:
-        if customer["balance"] < sale_price:
+        if not _has_enough_money(customer["balance"], sale_price):
             try:
                 await sim5_get(f"/user/cancel/{sim5_order['id']}", auth=True)
             except Exception:
