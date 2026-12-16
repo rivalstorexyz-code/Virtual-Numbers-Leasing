@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone, timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -27,6 +28,21 @@ from app.services.vouchers import validate_voucher, voucher_allows
 
 
 router = APIRouter()
+
+# Public purchase errors must not reveal financial information or the supplier.
+INSUFFICIENT_CODE = "الكود غير كافٍ للخيار المحدد. اختر خيارًا آخر أو تواصل مع الدعم."
+BOOKING_UNCONFIRMED = "تعذّر تأكيد الحجز. تواصل مع الدعم قبل إعادة المحاولة."
+
+
+def _has_enough_money(available: float, required: float) -> bool:
+    """Compare at cent precision; do not change either stored monetary value."""
+    try:
+        cent = Decimal("0.01")
+        balance = Decimal(str(available)).quantize(cent, rounding=ROUND_HALF_UP)
+        amount = Decimal(str(required)).quantize(cent, rounding=ROUND_HALF_UP)
+        return balance.is_finite() and amount.is_finite() and 0 <= amount <= balance
+    except (InvalidOperation, ValueError, TypeError, OverflowError):
+        return False
 
 
 # الحالات التي تُعتبر "مغلقة" — لا يجوز إلغاؤها أو إنهاؤها مرة أخرى
@@ -181,7 +197,7 @@ async def create_order(payload: OrderCreate, request: Request):
 
     result = await build_live_catalog()
     if not result["ok"]:
-        raise HTTPException(503, f"تعذّر الاتصال بـ 5SIM: {result['error']}")
+        raise HTTPException(503, "الخدمة غير متاحة حاليًا. حاول لاحقًا.")
 
     c_slug = payload.country.lower()
 
@@ -191,7 +207,7 @@ async def create_order(payload: OrderCreate, request: Request):
         None,
     )
     if not country:
-        raise HTTPException(400, "دولة غير مدعومة في 5SIM")
+        raise HTTPException(400, "الدولة غير متاحة حاليًا")
 
     service = next(
         (s for s in country["services"]
@@ -219,11 +235,10 @@ async def create_order(payload: OrderCreate, request: Request):
         available_balance = customer["balance"]
         source_name = "رصيدك"
 
-    if available_balance < expected_sale_price:
+    if not _has_enough_money(available_balance, expected_sale_price):
         raise HTTPException(
             400,
-            f"{source_name} غير كافٍ. المطلوب: ${expected_sale_price:.2f}، "
-            f"المتاح: ${available_balance:.2f}",
+            INSUFFICIENT_CODE if voucher else "الرصيد غير كافٍ لإتمام الطلب. تواصل مع الدعم.",
         )
 
     try:
@@ -235,20 +250,20 @@ async def create_order(payload: OrderCreate, request: Request):
     except Sim5Error as e:
         raise HTTPException(
             status_code=400 if 400 <= e.status < 500 else 503,
-            detail=f"فشل الشراء من 5SIM: {e.message}",
+            detail="تعذّر حجز رقم لهذه الخدمة حاليًا" if 400 <= e.status < 500 else BOOKING_UNCONFIRMED,
         )
 
     # Only a complete activation object is a successful supplier purchase.
     # Do NOT auto-retry or automatically call the supplier again here:
     # the first request might have created an activation despite a bad reply.
     if not isinstance(sim5_order, dict):
-        raise HTTPException(502, "رد 5SIM لا يحتوي بيانات حجز؛ راجع سجل المورد قبل الإعادة")
+        raise HTTPException(502, BOOKING_UNCONFIRMED)
     if not sim5_order.get("id") or not str(sim5_order.get("phone") or "").strip():
-        raise HTTPException(502, "رد 5SIM ينقصه رقم الحجز أو الهاتف؛ راجع سجل المورد قبل الإعادة")
+        raise HTTPException(502, BOOKING_UNCONFIRMED)
     if sim5_order.get("product") and str(sim5_order["product"]).lower() != str(service["id"]).lower():
-        raise HTTPException(502, "رد المورد لخدمة مختلفة؛ راجع سجل الحجز قبل الإعادة")
+        raise HTTPException(502, BOOKING_UNCONFIRMED)
     if sim5_order.get("country") and str(sim5_order["country"]).lower() != str(country["slug"]).lower():
-        raise HTTPException(502, "رد المورد لدولة مختلفة؛ راجع سجل الحجز قبل الإعادة")
+        raise HTTPException(502, BOOKING_UNCONFIRMED)
 
     fivesim_cost = float(sim5_order.get("price", expected_cost))
     sale_price = calculate_sale_price(fivesim_cost)
@@ -257,26 +272,24 @@ async def create_order(payload: OrderCreate, request: Request):
     # 🔒 إصلاح: فحص ما بعد الشراء يبقى كشبكة أمان
     # (السعر الفعلي من 5SIM قد يختلف عن المتوقع)
     if voucher:
-        if voucher["value"] < sale_price:
+        if not _has_enough_money(voucher["value"], sale_price):
             try:
                 await sim5_get(f"/user/cancel/{sim5_order['id']}", auth=True)
             except Exception:
                 pass
             raise HTTPException(
                 400,
-                f"قيمة الكود غير كافية. المطلوب: ${sale_price:.2f}، "
-                f"قيمة الكود: ${voucher['value']:.2f}",
+                INSUFFICIENT_CODE,
             )
     else:
-        if customer["balance"] < sale_price:
+        if not _has_enough_money(customer["balance"], sale_price):
             try:
                 await sim5_get(f"/user/cancel/{sim5_order['id']}", auth=True)
             except Exception:
                 pass
             raise HTTPException(
                 400,
-                f"رصيدك غير كافٍ. المطلوب: ${sale_price:.2f}، "
-                f"المتاح: ${customer['balance']:.2f}",
+                "الرصيد غير كافٍ لإتمام الطلب. تواصل مع الدعم.",
             )
 
     now = datetime.now(timezone.utc)
