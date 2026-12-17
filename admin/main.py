@@ -70,6 +70,7 @@ from shared_storage import (  # type: ignore
     backup,
     reload_from_disk,
     STORE_FILE,
+    read_store_sql,
 )
 
 try:
@@ -770,12 +771,9 @@ async def admin_sim5_profile(request: Request):
         p = await _sim5_get("/user/profile", auth=True)
     except Sim5Error as e:
         raise HTTPException(e.status or 503, e.message)
-    _refresh()
-    snapshots = STORE.setdefault("wallet_snapshots", [])
-    now = datetime.now(timezone.utc).isoformat()
-    if not snapshots or snapshots[-1].get("balance") != p.get("balance") or snapshots[-1].get("at", "")[:10] != now[:10]:
-        snapshots.append({"at": now, "balance": p.get("balance")})
-        _persist_now()
+    # Reading the supplier balance must not download and rewrite the entire Neon
+    # JSONB state. Reports were removed, so periodic wallet snapshots are not
+    # needed during a normal page load. Existing snapshots are preserved.
     return {
         "ok": True,
         "balance": p.get("balance"),
@@ -801,6 +799,107 @@ async def admin_owner_wallet(request: Request):
         "owner_wallet": ow,
         "markup_percent": FIVESIM_MARKUP_PERCENT,
     }
+
+
+# ══════════════════════════════════════════════════════════════
+# Lightweight admin lists: SQL JSONB projection, no full store download.
+# Data remains in the existing Neon store_state row; no schema/data changes.
+# ══════════════════════════════════════════════════════════════
+@app.get("/api/v1/admin/vouchers/overview")
+async def admin_voucher_overview(request: Request):
+    _check_admin(request)
+    rows = read_store_sql("""
+        SELECT coalesce(v.value->>'status','unknown') AS status,
+               count(*)::int AS total
+        FROM store_state st
+        CROSS JOIN LATERAL jsonb_array_elements(
+            CASE WHEN jsonb_typeof(st.data->'vouchers')='array'
+            THEN st.data->'vouchers' ELSE '[]'::jsonb END
+        ) AS v(value)
+        WHERE st.id = 1
+        GROUP BY 1
+    """)
+    counts = {str(r["status"]): r["total"] for r in rows}
+    return {"counts": counts, "total": sum(counts.values())}
+
+
+@app.get("/api/v1/admin/vouchers/recent")
+async def admin_vouchers_recent(request: Request, kind: str = "used",
+                                limit: int = 10, offset: int = 0):
+    _check_admin(request)
+    if kind not in ("used", "unused", "history"):
+        raise HTTPException(400, "نوع السجل غير صالح")
+    if limit < 1 or limit > 50 or offset < 0 or offset > 100000:
+        raise HTTPException(400, "حدود التصفح غير صالحة")
+    if kind == "history":
+        rows = read_store_sql("""
+          SELECT e.event || jsonb_build_object('code', v.item->>'code',
+                                               'label', v.item->>'label') AS item
+          FROM store_state st
+          CROSS JOIN LATERAL jsonb_array_elements(
+              CASE WHEN jsonb_typeof(st.data->'vouchers')='array'
+                   THEN st.data->'vouchers' ELSE '[]'::jsonb END
+          ) AS v(item)
+          CROSS JOIN LATERAL jsonb_array_elements(
+              CASE WHEN jsonb_typeof(v.item->'status_events')='array'
+                   THEN v.item->'status_events'
+                   ELSE '[]'::jsonb END
+          ) AS e(event)
+          WHERE st.id=1 AND e.event->>'status' <> 'unused'
+          ORDER BY e.event->>'at' DESC NULLS LAST
+          LIMIT %s OFFSET %s
+        """, (limit + 1, offset))
+    else:
+        rows = read_store_sql("""
+          SELECT v.item AS item
+          FROM store_state st
+          CROSS JOIN LATERAL jsonb_array_elements(
+              CASE WHEN jsonb_typeof(st.data->'vouchers')='array'
+                   THEN st.data->'vouchers' ELSE '[]'::jsonb END
+          ) AS v(item)
+          WHERE st.id=1 AND v.item->>'status' = %s
+          ORDER BY coalesce(
+            CASE WHEN %s='used' THEN v.item->>'used_at' END,
+            v.item->>'created_at', '') DESC
+          LIMIT %s OFFSET %s
+        """, (kind, kind, limit + 1, offset))
+    items = [r["item"] for r in rows[:limit]]
+    return {"items": items, "has_more": len(rows) > limit,
+            "next_offset": offset + len(items)}
+
+
+@app.get("/api/v1/admin/vouchers/lookup")
+async def admin_voucher_lookup(request: Request, code: str):
+    _check_admin(request)
+    code = code.strip()
+    if not code or len(code) > 128:
+        raise HTTPException(400, "أدخل كودًا صالحًا")
+    rows = read_store_sql("""
+      SELECT v.item AS item
+      FROM store_state st
+      CROSS JOIN LATERAL jsonb_array_elements(
+          CASE WHEN jsonb_typeof(st.data->'vouchers')='array'
+               THEN st.data->'vouchers' ELSE '[]'::jsonb END
+      ) AS v(item)
+      WHERE st.id=1 AND upper(v.item->>'code') = upper(%s)
+      LIMIT 1
+    """, (code,))
+    if not rows:
+        return {"found": False, "message": "الكود غير موجود في السجلات الحالية"}
+    v = rows[0]["item"]
+    status = v.get("status", "unknown")
+    if status in ("unused", "retry") and v.get("expires_at"):
+        try:
+            exp = datetime.fromisoformat(v["expires_at"].replace("Z", "+00:00"))
+            if exp.tzinfo is None: exp = exp.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) > exp: status = "expired"
+        except ValueError:
+            pass
+    return {"found": True, "voucher": {
+        k: v.get(k) for k in ("code", "label", "status_updated_at",
+        "created_at", "used_at", "used_on", "expires_at", "attempts",
+        "allowed_pairs", "value")
+    } | {"status": status}}
 
 
 # ══════════════════════════════════════════════════════════════
