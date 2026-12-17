@@ -96,14 +96,14 @@ function navV2(key, title, content) {
 }
 async function refreshReportV2() {
     try {
-        const r = await adminFetch('/api/v1/admin/report-data');
+        const r = await adminFetch('/api/v1/admin/vouchers');
         if (!r.ok) throw Error();
         REPORT_V2 = await r.json();
-        renderReportsV2();
         renderCodesV2();
-        renderSalesRankingV2()
+        renderSalesRankingV2();
+        renderDashboardFromVouchersV2(REPORT_V2.vouchers)
     } catch {
-        toast('تعذّر تحميل التقارير', 'error')
+        toast('تعذّر تحميل الأكواد', 'error')
     }
 }
 
@@ -146,7 +146,7 @@ function renderReportsV2() {
     const deposits = REPORT_V2.deposits.filter(x => within(x.date)).reduce((n, x) => n + x.amount_usd, 0);
     const wallet = REPORT_V2.wallet.filter(x => within(x.at));
     document.getElementById('report-body').innerHTML = cardsV2([...totalsV2(vs,archived), ['الشحن المسجل في الفترة', riyal(deposits)],
-        ['آخر رصيد مرصود', REPORT_V2.wallet.length ? riyal(REPORT_V2.wallet.at(-1).balance) : 'غير مسجل']
+        ['آخر رصيد مرصود', REPORT_V2.wallet?.length ? riyal(REPORT_V2.wallet.at(-1).balance) : 'غير مسجل']
     ]) + '<p class="text-xs text-slate-400">المبيعات محسوبة بسعر الكود المحفوظ وليست تأكيد دفع من سلة. الرسوم تقديرية ما لم تُسجّل فعليًا. تاريخ الرصيد يبدأ من تسجيل القراءات؛ الشحن يسجّل من إيصالك.</p>' + chartV2(wallet.map(x => [dateV2(x.at), Number(x.balance) * EXCHANGE_FACTOR]), 'رصيد المحفظة بالريال') + chartV2(Object.entries(days).sort(), 'استخدام الأكواد') + cardsV2(Object.entries(names).map(([k, n]) => [k, String(n) + ' طلب']))
 }
 async function depositV2() {
@@ -174,8 +174,7 @@ function renderCodesV2() {
     const vs = all.filter(v => v.status !== 'unused' && (v.status === 'reserved' || dateV2(v.used_at || v.last_failure_at || v.status_updated_at || v.created_at).startsWith(month)));
     vs.sort((a,b)=>Date.parse(b.used_at||b.last_failure_at||b.status_updated_at||b.created_at)-Date.parse(a.used_at||a.last_failure_at||a.status_updated_at||a.created_at));
     USED_VOUCHERS = vs;
-    const archived=(REPORT_V2.archive||[]).filter(a=>a.day.startsWith(month));
-    document.getElementById('used-summary').innerHTML = cardsV2(totalsV2(vs.filter(v=>v.status==='used'||(v.status==='disabled'&&v.used_at)||v.status==='retry'),archived))+'<p class="text-xs text-slate-400 mt-2">الأكواد المستخدمة تُحذف بعد 45 يومًا من الاستخدام، وتبقى ملخصاتها في التقارير. الأكواد الجديدة لا تُحذف تلقائيًا.</p>';
+    document.getElementById('used-summary').innerHTML = cardsV2(totalsV2(vs.filter(v=>v.status==='used'||(v.status==='disabled'&&v.used_at)||v.status==='retry')))+'<p class="text-xs text-slate-400 mt-2">تُزال الأكواد المستخدمة بعد انتهاء مدة الاحتفاظ؛ الأكواد الجديدة لا تُحذف تلقائيًا.</p>';
     renderUsedVouchers()
 }
 async function productsV2() {
@@ -263,7 +262,6 @@ function renderSalesRankingV2() {
             counts[k] = (counts[k] || 0) + 1
         }
     });
-    (REPORT_V2.archive||[]).forEach(a=>{if(a.country&&a.service){const k=a.country+':'+a.service;counts[k]=(counts[k]||0)+a.quantity}});
     out.innerHTML = '<p>الأكثر استخدامًا عندنا — اختر لإضافته لواجهة العملاء</p>' + Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => {
         const [c, s] = k.split(':');
         const country = CATALOG.countries.find(x => x.slug === c);
@@ -443,11 +441,6 @@ function initDashboardV2() {
         ['url', 'رابط الشراء في سلة', 'url'],
         ['price', 'السعر بالريال', 'number']
     ].map(([k, l, t]) => '<label>' + l + '<input class="w-full bg-slate-800 border p-2 rounded" id="product-' + k + '-v2" type="' + t + '"></label>').join('') + '<label><input type="checkbox" id="save-scope-v2"> حفظ إعدادات التوليد المختارة حاليًا لهذا المنتج</label><button onclick="saveProductV2()">حفظ المنتج</button></div><div id="product-list-v2" class="grid sm:grid-cols-3 gap-3"></div>');
-    navV2('reports', '📊 التقارير', '<div class="flex flex-wrap gap-3"><label>من <input class="bg-slate-800 p-2" id="report-from" type="date"></label><label>إلى <input class="bg-slate-800 p-2" id="report-to" type="date"></label><input id="report-search" class="bg-slate-800 p-2" placeholder="اسم المنتج أو الكود"><button onclick="refreshReportV2()">عرض التقرير</button></div><details><summary>تسجيل شحن المحفظة من الإيصال</summary><input id="deposit-amount" class="bg-slate-800 p-2" type="number" placeholder="المبلغ بالدولار"><input id="deposit-date" class="bg-slate-800 p-2" type="date"><button onclick="depositV2()">تسجيل</button></details><div id="report-body" class="space-y-4"></div>');
-    const today = dateV2(new Date());
-    document.getElementById('report-from').value = currentMonthV2() + '-01';
-    document.getElementById('report-to').value = today;
-    document.getElementById('deposit-date').value = today;
     const used = document.getElementById('used-summary');
     used.className='mb-4';
     used.insertAdjacentHTML('beforebegin', '<label>الشهر <input type="month" id="used-month-v2" class="bg-slate-900 p-2" onchange="renderCodesV2()"></label>');
