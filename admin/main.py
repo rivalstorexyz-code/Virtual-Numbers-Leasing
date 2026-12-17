@@ -771,12 +771,9 @@ async def admin_sim5_profile(request: Request):
         p = await _sim5_get("/user/profile", auth=True)
     except Sim5Error as e:
         raise HTTPException(e.status or 503, e.message)
-    _refresh()
-    snapshots = STORE.setdefault("wallet_snapshots", [])
-    now = datetime.now(timezone.utc).isoformat()
-    if not snapshots or snapshots[-1].get("balance") != p.get("balance") or snapshots[-1].get("at", "")[:10] != now[:10]:
-        snapshots.append({"at": now, "balance": p.get("balance")})
-        _persist_now()
+    # Reading the supplier balance must not download and rewrite the entire Neon
+    # JSONB state. Reports were removed, so periodic wallet snapshots are not
+    # needed during a normal page load. Existing snapshots are preserved.
     return {
         "ok": True,
         "balance": p.get("balance"),
