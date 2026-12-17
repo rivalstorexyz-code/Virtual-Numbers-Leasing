@@ -473,7 +473,7 @@
                   data-country-slug="{{ p.country_slug }}"
                   data-popular-index="{{ loop.index0 }}"
                   onclick="quickBuy('{{ p.country_slug }}', '{{ p.service_id }}')"
-                  class="group relative bg-white rounded-2xl shadow-sm border border-slate-100 hover:border-rose-400 hover:shadow-md transition-all p-3 text-right overflow-hidden {% if loop.index > 6 %}hidden{% endif %}">
+                  class="group relative bg-white rounded-2xl shadow-sm border border-slate-100 hover:border-rose-400 hover:shadow-md transition-all p-3 text-right overflow-hidden {% if loop.index > 10 %}hidden{% endif %}">
             <span class="absolute top-2 left-2 bg-gradient-to-r from-orange-500 to-red-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full">
               {{ p.count }}+
             </span>
@@ -575,12 +575,12 @@
               {% endfor %}
             </div>
 
-            {% if countries|length > 6 %}
+            {% if countries|length > 10 %}
             <div class="text-center mt-3" id="country-more-wrap">
-              <button type="button" onclick="toggleMore(this, '.country-btn', 'countryIndex')"
-                      data-expanded="false" data-preview="6"
+              <button type="button" onclick="loadMoreChoices('country')"
+                      data-preview="10"
                       class="text-xs font-bold text-rose-800 border border-rose-200 hover:border-rose-400 bg-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1">
-                <span class="label">عرض المزيد ({{ countries|length - 6 }})</span>
+                <span class="label">عرض المزيد ({{ countries|length - 10 }})</span>
                 <span class="chevron">⌄</span>
               </button>
             </div>
@@ -893,7 +893,9 @@
     });
   }
 
-  const PREVIEW_COUNT = 6;
+  const PREVIEW_COUNT = 10;
+  const PAGE_INCREMENT = 10;
+  const visibleLimits = { country: PREVIEW_COUNT, service: PREVIEW_COUNT };
   let COUNTRIES = [];
   try { COUNTRIES = JSON.parse(document.getElementById('countries-data').textContent || '[]'); } catch(e) {}
   let selectedCountry = null, selectedService = null, currentCount = 0;
@@ -1016,9 +1018,10 @@
       if (toggle) {
         toggle.dataset.expanded = 'false';
         const label = toggle.querySelector('.label');
-        if (label) label.textContent = 'عرض المزيد (' + Math.max(0, COUNTRIES.length - PREVIEW_COUNT) + ')';
+        if (label) label.textContent = 'تحميل 10 أخرى (' + Math.max(0, COUNTRIES.length - PREVIEW_COUNT) + ' متبقية)';
       }
     }
+    resetChoicePage('country');
     renderServices();
     filterCountries(document.getElementById('countrySearch')?.value || '');
     refreshSelection();
@@ -1078,13 +1081,14 @@
         if (toggle) {
           toggle.dataset.expanded='false';
           const label = toggle.querySelector('.label');
-          if (label) label.textContent = 'عرض المزيد (' + Math.max(0, allowedCountryIndex-PREVIEW_COUNT) + ')';
+          if (label) label.textContent = 'تحميل 10 أخرى (' + Math.max(0, allowedCountryIndex-PREVIEW_COUNT) + ' متبقية)';
         }
       }
       document.querySelectorAll('[data-popular-item]').forEach(b => {
         b.classList.toggle('voucher-denied', !voucherAllowsPair(b.dataset.countrySlug, b.dataset.serviceId));
       });
       selectedCountry = null; selectedService = null; currentCount = 0;
+      resetChoicePage('country');
       renderServices(); refreshSelection();
       filterCountries(''); filterServices('');
       result.textContent = `✅ الكود صالح. الدول المسموحة: ${matchingCountries.length}، البرامج المسموحة: ${matchingPrograms.length}. اختر البرنامج والدولة لإكمال الطلب.`;
@@ -1218,39 +1222,60 @@
     });
     if (sorted.length > PREVIEW_COUNT) {
       moreWrap.classList.remove('hidden');
-      moreWrap.innerHTML = `<button type="button" onclick="toggleMore(this, '.service-btn', 'serviceIndex')" data-expanded="false" data-preview="6" class="text-xs font-bold text-rose-800 border border-rose-200 hover:border-rose-400 bg-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1"><span class="label">عرض المزيد (${sorted.length-PREVIEW_COUNT})</span> <span class="chevron">⌄</span></button>`;
+      moreWrap.innerHTML = `<button type="button" onclick="loadMoreChoices('service')" class="text-xs font-bold text-rose-800 border border-rose-200 hover:border-rose-400 bg-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1"><span class="label">تحميل 10 أخرى (${sorted.length-PREVIEW_COUNT} متبقية)</span> <span class="chevron">⌄</span></button>`;
     }
+    if (!term.trim()) resetChoicePage('service');
     filterServices(term);
   }
 
-  function toggleMore(btn, selector, indexAttr) {
-    const expanded = btn.dataset.expanded === 'true';
-    const preview = parseInt(btn.dataset.preview, 10) || PREVIEW_COUNT;
-    const items = document.querySelectorAll(selector);
-
-    if (!expanded) {
-      items.forEach(el => el.classList.remove('hidden'));
-      btn.dataset.expanded = 'true';
-      const label = btn.querySelector('.label');
-      if (label) label.textContent = 'عرض أقل';
-      const chev = btn.querySelector('.chevron');
-      if (chev) chev.style.transform = 'rotate(180deg)';
-    } else {
-      items.forEach(el => {
-        const i = parseInt(el.dataset[indexAttr], 10);
-        if (!isNaN(i) && i >= preview) el.classList.add('hidden');
-      });
-      btn.dataset.expanded = 'false';
-      const label = btn.querySelector('.label');
-      if (label) label.textContent = `عرض المزيد (${items.length - preview})`;
-      const chev = btn.querySelector('.chevron');
-      if (chev) chev.style.transform = '';
-      const scroller = items[0]?.closest('.scroll-grid');
-      if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+  function choiceElements(kind) {
+    return [...document.querySelectorAll(kind === 'country' ? '.country-btn' : '.service-btn')]
+      .filter(el => kind !== 'country' || !el.classList.contains('voucher-denied'));
+  }
+  function displayChoicePage(kind) {
+    const search = document.getElementById(kind === 'country' ? 'countrySearch' : 'serviceSearch');
+    if ((search?.value || '').trim()) return; // Search can match any choice.
+    const buttons = choiceElements(kind);
+    const limit = visibleLimits[kind];
+    buttons.forEach((el, i) => el.classList.toggle('hidden', i >= limit));
+    if (kind === 'country') {
+      document.querySelectorAll('.country-btn.voucher-denied').forEach(el => el.classList.add('hidden'));
+    }
+    const wrap = document.getElementById(kind === 'country' ? 'country-more-wrap' : 'service-more-wrap');
+    if (wrap) {
+      wrap.classList.toggle('hidden', buttons.length <= limit);
+      const label = wrap.querySelector('.label');
+      if (label) label.textContent = 'تحميل 10 أخرى (' + Math.max(0,buttons.length-limit) + ' متبقية)';
     }
   }
-  function togglePopular(btn) { toggleMore(btn, '[data-popular-item]', 'popularIndex'); }
-  function toggleServices(btn) { toggleMore(btn, '.service-btn', 'serviceIndex'); }
+  function resetChoicePage(kind) {
+    visibleLimits[kind] = PREVIEW_COUNT;
+    displayChoicePage(kind);
+  }
+  function loadMoreChoices(kind) {
+    const count = choiceElements(kind).length;
+    if (visibleLimits[kind] >= count) return;
+    visibleLimits[kind] = Math.min(count, visibleLimits[kind] + PAGE_INCREMENT);
+    displayChoicePage(kind);
+  }
+  function installChoiceScroll(kind) {
+    const el = document.getElementById(kind === 'country' ? 'country-grid' : 'service-grid');
+    if (!el) return;
+    el.addEventListener('scroll', () => {
+      const search = document.getElementById(kind === 'country' ? 'countrySearch' : 'serviceSearch');
+      if ((search?.value || '').trim()) return;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight <= 90) loadMoreChoices(kind);
+    }, {passive:true});
+  }
+  function togglePopular(btn) {
+    const items = [...document.querySelectorAll('[data-popular-item]')];
+    const expanded = btn.dataset.expanded === 'true';
+    items.forEach((el, i) => el.classList.toggle('hidden', !expanded && i >= 6 ? false : expanded && i >= 6));
+    btn.dataset.expanded = String(!expanded);
+    const label = btn.querySelector('.label');
+    if (label) label.textContent = expanded ? 'عرض المزيد ('+Math.max(0,items.length-6)+')' : 'عرض أقل';
+  }
+  function toggleServices() { loadMoreChoices('service'); }
 
   function selectService(id, count, btn) {
     if (!voucherAllowsService(id) || (selectedCountry && !voucherAllowsPair(selectedCountry,id))) { showAlert('هذا البرنامج غير مسموح به لهذا الكود','error'); return; }
@@ -1285,9 +1310,9 @@
       const svcBtn = document.querySelector('.service-btn[data-id="'+serviceId+'"]');
       if (svcBtn && !svcBtn.disabled) {
         const idx = parseInt(svcBtn.dataset.serviceIndex, 10);
-        if (idx >= PREVIEW_COUNT && svcBtn.classList.contains('hidden')) {
-          const mb = document.querySelector('#service-more-wrap button');
-          if (mb) toggleServices(mb);
+        if (idx >= visibleLimits.service && svcBtn.classList.contains('hidden')) {
+          visibleLimits.service = Math.max(visibleLimits.service, idx + 1);
+          displayChoicePage('service');
         }
         const c = COUNTRIES.find(x => x.slug === cb.dataset.slug || x.code === cb.dataset.code);
         const s = c && (c.services||[]).find(x => String(x.id) === String(serviceId));
@@ -1337,9 +1362,7 @@
 
     const permittedButtons = Array.from(buttons).filter(b => !b.classList.contains('voucher-denied'));
     if (!q) {
-      const expanded = moreWrap?.querySelector('button')?.dataset.expanded === 'true';
-      buttons.forEach(b => b.classList.toggle('hidden', b.classList.contains('voucher-denied') || (!expanded && Number(b.dataset.countryIndex) >= PREVIEW_COUNT)));
-      if (moreWrap) moreWrap.classList.toggle('hidden', permittedButtons.length <= PREVIEW_COUNT);
+      displayChoicePage('country');
       if (noRes) noRes.classList.add('hidden');
       return;
     }
@@ -1370,9 +1393,7 @@
     const noRes = document.getElementById('service-no-results');
 
     if (!q) {
-      const expanded = moreWrap?.querySelector('button')?.dataset.expanded === 'true';
-      buttons.forEach(b => b.classList.toggle('hidden', !expanded && Number(b.dataset.serviceIndex) >= PREVIEW_COUNT));
-      if (moreWrap) moreWrap.classList.toggle('hidden', buttons.length <= PREVIEW_COUNT);
+      displayChoicePage('service');
       if (noRes) noRes.classList.add('hidden');
       return;
     }
@@ -1942,6 +1963,8 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    installChoiceScroll('country');
+    installChoiceScroll('service');
     restoreActiveOrderAfterRefresh();
     setInterval(refreshDeliveryRates, 60000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDeliveryRates(); });
