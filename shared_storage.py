@@ -94,6 +94,16 @@ _pool = ConnectionPool(
 )
 
 
+def read_store_sql(query: str, params: tuple = ()) -> list[dict]:
+    """Read-only, targeted JSONB projections without transferring the entire state document."""
+    if not query.lstrip().upper().startswith("SELECT "):
+        raise ValueError("Only SELECT queries are permitted")
+    with _pool.connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(query, params)
+            return cur.fetchall()
+
+
 def _ensure_schema() -> None:
     with _pool.connection() as conn:
         with conn.cursor() as cur:
