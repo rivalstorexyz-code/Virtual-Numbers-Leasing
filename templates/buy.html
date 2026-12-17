@@ -473,7 +473,7 @@
                   data-country-slug="{{ p.country_slug }}"
                   data-popular-index="{{ loop.index0 }}"
                   onclick="quickBuy('{{ p.country_slug }}', '{{ p.service_id }}')"
-                  class="group relative bg-white rounded-2xl shadow-sm border border-slate-100 hover:border-rose-400 hover:shadow-md transition-all p-3 text-right overflow-hidden {% if loop.index > 10 %}hidden{% endif %}">
+                  class="group relative bg-white rounded-2xl shadow-sm border border-slate-100 hover:border-rose-400 hover:shadow-md transition-all p-3 text-right overflow-hidden {% if loop.index > 6 %}hidden{% endif %}">
             <span class="absolute top-2 left-2 bg-gradient-to-r from-orange-500 to-red-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full">
               {{ p.count }}+
             </span>
@@ -1270,7 +1270,7 @@
   function togglePopular(btn) {
     const items = [...document.querySelectorAll('[data-popular-item]')];
     const expanded = btn.dataset.expanded === 'true';
-    items.forEach((el, i) => el.classList.toggle('hidden', !expanded && i >= 6 ? false : expanded && i >= 6));
+    items.forEach((el, i) => el.classList.toggle('hidden', expanded && i >= 6));
     btn.dataset.expanded = String(!expanded);
     const label = btn.querySelector('.label');
     if (label) label.textContent = expanded ? 'عرض المزيد ('+Math.max(0,items.length-6)+')' : 'عرض أقل';
