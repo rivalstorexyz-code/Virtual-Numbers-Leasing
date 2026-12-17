@@ -1925,6 +1925,50 @@ function showAdminPage(page){
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
+
+let GENERATOR_ACTIVE = false;
+let GENERATOR_LOADING = false;
+function setupGeneratorGate() {
+  const section = document.querySelector('[data-ramzon-page="generate"]');
+  if (!section || section.querySelector('#generator-activation')) return;
+  const content = document.createElement('div');
+  content.id = 'generator-loaded-content';
+  content.className = 'hidden space-y-5';
+  while (section.firstChild) content.appendChild(section.firstChild);
+  const gate = document.createElement('div');
+  gate.id = 'generator-activation';
+  gate.className = 'bg-slate-800 border border-slate-700 rounded-2xl p-6 text-center space-y-3';
+  gate.innerHTML = '<h2 class="text-xl font-bold">🎟️ مولّد الأكواد</h2><p class="text-sm text-slate-400">لن يتم تحميل الدول والبرامج والأسعار والتوفر حتى تضغط تشغيل المولّد.</p><button id="generator-start" type="button" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-3 rounded-xl">▶ تشغيل المولّد</button><p id="generator-start-message" class="text-xs text-slate-400" role="status" aria-live="polite"></p>';
+  section.append(gate, content);
+  document.getElementById('generator-start').addEventListener('click', startGenerator);
+}
+async function startGenerator() {
+  if (GENERATOR_ACTIVE || GENERATOR_LOADING) return;
+  GENERATOR_LOADING = true;
+  const btn = document.getElementById('generator-start');
+  const msg = document.getElementById('generator-start-message');
+  btn.disabled = true;
+  btn.textContent = '⏳ تحميل الدول والبرامج...';
+  msg.textContent = 'جارٍ جلب الكتالوج عند الطلب';
+  try {
+    await loadCatalog(false);
+    if (!CATALOG.ok || !Array.isArray(CATALOG.countries)) {
+      msg.textContent = 'تعذّر تحميل الدول والبرامج. اضغط تشغيل للمحاولة مجددًا.';
+      return;
+    }
+    GENERATOR_ACTIVE = true;
+    document.getElementById('generator-loaded-content').classList.remove('hidden');
+    document.getElementById('generator-activation').classList.add('hidden');
+  } catch (err) {
+    console.error('Generator activation:', err);
+    msg.textContent = 'تعذّر تشغيل المولّد. أعد المحاولة.';
+  } finally {
+    GENERATOR_LOADING = false;
+    btn.disabled = false;
+    btn.textContent = '▶ تشغيل المولّد';
+  }
+}
+
 // ══════════════════════════════════════════════════════════════
 {% include 'dashboard_v2.js' %}
 
@@ -1971,13 +2015,13 @@ loadAll=function(){loadWallet();loadVouchers();loadUsedVouchers();refreshReportV
 
 setupAdminSections();
 initDashboardV2();
+setupGeneratorGate();
 loadAll();
-loadCatalog();
 loadPopular();
 loadHistoryLite();
 // Single refresh path: voucher details and lightweight dashboard share one response.
 setInterval(() => { if (!document.hidden) refreshReportV2(); }, 120000);
-setInterval(() => { if (!document.hidden) loadCatalog(true); }, 10 * 60 * 1000);
+// No automatic catalog requests: only the generator start or explicit refresh loads countries/services.
 </script>
 </body>
 </html>
