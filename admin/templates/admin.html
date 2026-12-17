@@ -67,7 +67,7 @@
         <div id="dashboard-stats" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
         <p class="text-xs text-amber-200">الإحصائيات هنا بحسب حالة الكوبون، ولا تمثل عمليات دفع مؤكدة في سلة دون ربط مبيعات سلة.</p>
       </section>
-      <section id="ramzon-history" class="ramzon-page space-y-4 hidden"><h2 class="text-xl font-bold">🕓 سجل حالات الأكواد</h2><p class="text-xs text-slate-400">سجل حالات يبدأ تسجيل التغييرات الجديدة بعد نشر التحديث؛ البيانات القديمة تُعرض بآخر حالة متاحة فقط.</p><div id="status-history" class="bg-slate-800 rounded-xl border border-slate-700 p-4 overflow-auto"></div></section>
+      <section id="ramzon-history" class="ramzon-page space-y-4 hidden"><h2 class="text-xl font-bold">🕓 آخر 10 عمليات</h2><p class="text-xs text-slate-400">سجل حالات يبدأ تسجيل التغييرات الجديدة بعد نشر التحديث؛ البيانات القديمة تُعرض بآخر حالة متاحة فقط.</p><div id="status-history" class="bg-slate-800 rounded-xl border border-slate-700 p-4 overflow-auto"></div><button id="history-more" class="hidden bg-slate-700 p-2 rounded" onclick="loadHistoryLite(true)">تحميل 10 عمليات أخرى</button></section>
       <section id="ramzon-settings" class="ramzon-page space-y-3 hidden bg-slate-800 border border-slate-700 rounded-xl p-5"><h2 class="text-xl font-bold">⚙️ الإعدادات</h2><label for="exchange-factor" class="text-sm">معامل عرض الدولار بالريال</label><div class="flex gap-2 items-center"><input type="number" id="exchange-factor" min="0.01" max="100" step="0.01" value="3.95" class="bg-slate-900 text-white p-2 rounded-lg border border-slate-600 w-32"><button onclick="saveExchangeFactor()" class="bg-emerald-600 px-4 py-2 rounded-lg">حفظ</button></div><p class="text-xs text-slate-400">1 دولار = 3.95 ريال افتراضيًا. هذا معامل عرض في لوحة الإدارة، ولا يغير أسعار المورد أو قيمة الكوبون بالدولار في قاعدة البيانات.</p></section>
       <div id="ramzon-dynamic-pages" class="space-y-5"></div>
 
@@ -473,6 +473,7 @@
       </div>
     </section>
 
+    <button id="unused-more" class="hidden bg-slate-700 p-2 rounded" onclick="loadVouchers(null,true)">تحميل المزيد من المخزون</button>
     <!-- ══ الأكواد المستخدمة ══ -->
     <section class="bg-slate-800 rounded-2xl border border-slate-700 p-5">
       <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
@@ -499,11 +500,12 @@
       </div>
 
       <div class="mb-3">
-        <input type="text" id="used-search" placeholder="🔎 ابحث بالكود أو الاسم أو الدولة..."
-               oninput="filterUsedVouchers(this.value)"
+        <input type="text" id="used-search" placeholder="ابحث بالكود الكامل لمعرفة حالته"
+               onkeydown="if(event.key==='Enter')lookupVoucherLite()"
                class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl focus:border-emerald-500 outline-none text-sm">
       </div>
 
+      <button onclick="lookupVoucherLite()" class="bg-emerald-700 p-2 rounded mb-2">تحقق من الكود</button><div id="voucher-lookup-result" class="text-sm mb-2" aria-live="polite"></div>
       <div class="overflow-x-auto rounded-xl border border-slate-700">
         <table class="w-full text-right text-xs">
           <thead class="bg-slate-900/70 border-b border-slate-700">
@@ -523,6 +525,7 @@
       </div>
     </section>
 
+    <button id="used-more" class="hidden bg-slate-700 p-2 rounded" onclick="loadUsedVouchers(null,true)">تحميل 10 أكواد أخرى</button>
     <footer class="text-center text-[10px] text-slate-500 pt-4 pb-8">
       <p>لوحة إدارة رمزون · <span id="footer-version">v2.5.1-open</span></p>
       <p class="mt-1">آخر تحديث: <span id="last-refresh">—</span></p>
@@ -1544,7 +1547,7 @@ function renderPopularList() {
     const country = CATALOG.countries.find(c => c.slug === it.country_slug);
     const service = country?.services?.find(s => s.id === it.service_id);
     const available = service?.available;
-    const count = REPORT_V2.vouchers.filter(v=>v.status==='used'&&v.used_on?.country===it.country_slug&&v.used_on?.service===it.service_id).length;
+    const count = 0;
 
     return `
       <div class="flex items-center gap-2 bg-slate-900/50 border border-slate-700 rounded-lg p-2 ${!available ? 'opacity-60' : ''}">
@@ -1558,7 +1561,7 @@ function renderPopularList() {
           </div>
           <div class="text-[9px] text-slate-500">
             ${available
-              ? `<span class="text-emerald-400">${count} مبيعات</span>`
+              ? `<span class="text-emerald-400">متوفر</span>`
               : `<span class="text-red-400">⚠️ غير متوفر حالياً</span>`}
             · <span class="mono">${escapeHtml(it.country_slug)}/${escapeHtml(it.service_id)}</span>
           </div>
@@ -1921,26 +1924,57 @@ function showAdminPage(page){
   document.querySelectorAll('#ramzon-nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   window.scrollTo({top:0,behavior:'smooth'});
 }
-function renderDashboardFromVouchersV2(all) {
-  const stats=[
-    ['🆕 الأكواد الجديدة',all.filter(v=>v.status==='unused').length],
-    ['🛍️ الأكواد المستخدمة',all.filter(v=>v.status==='used').length],
-    ['❌ فشل استلام الكود',all.filter(v=>v.status==='retry').length],
-    ['⏳ محجوزة مؤقتًا',all.filter(v=>v.status==='reserved').length],
-  ];
-  document.getElementById('dashboard-stats').innerHTML=stats.map(([label,n])=>`<div class="bg-slate-800 border border-slate-700 rounded-xl p-4"><div class="text-xs text-slate-400">${label}</div><div class="text-2xl font-black mt-2">${n}</div></div>`).join('');
-  const statuses={used:'مستخدم',retry:'محاولة',reserved:'محجوز مؤقتًا',unused:'جديد',expired:'منتهي',disabled:'معطل'};
-  const events=all.flatMap(v=>Array.isArray(v.status_events)&&v.status_events.length?v.status_events.map(e=>({...e,code:v.code})):[]).sort((a,b)=>new Date(b.at||0)-new Date(a.at||0));
-  document.getElementById('status-history').innerHTML=events.length?`<table class="w-full text-xs"><thead><tr><th class="p-2">الكود</th><th class="p-2">الحالة</th><th class="p-2">الخدمة والدولة</th><th class="p-2">التاريخ</th></tr></thead><tbody>${events.slice(0,200).map(v=>`<tr class="border-t border-slate-700"><td class="p-2 mono">${escapeHtml(v.code)}</td><td class="p-2">${statuses[v.status]||escapeHtml(v.status)}</td><td class="p-2">${escapeHtml(v.pair?.service||'غير مسجل')} — ${escapeHtml(v.pair?.country||'غير مسجل')}</td><td class="p-2">${v.at?new Date(v.at).toLocaleString('ar-SA'):'—'}</td></tr>`).join('')}</tbody></table>`:'لا توجد سجلات';
-}
 
 // ══════════════════════════════════════════════════════════════
 {% include 'dashboard_v2.js' %}
+
+let unusedOff=0,usedOff=0,histOff=0;
+const arStatus={unused:'جديد',used:'مستخدم',retry:'محاولة',reserved:'محجوز',disabled:'معطّل',expired:'منتهي'};
+const fmtDate=d=>d?new Date(d).toLocaleString('ar-SA'):'—';
+async function apiLite(url){const r=await adminFetch(url);if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
+function toggleMore(id,v){document.getElementById(id)?.classList.toggle('hidden',!v)}
+refreshReportV2=async function(){
+ try{const d=await apiLite('/api/v1/admin/vouchers/overview'),c=d.counts||{};
+ document.getElementById('dashboard-stats').innerHTML=[['الجديدة',c.unused],['المستخدمة',c.used],['المحاولات',c.retry],['المحجوزة',c.reserved]].map(([k,v])=>'<div class="bg-slate-800 rounded p-3">'+k+': <b>'+(v||0)+'</b></div>').join('');
+ document.getElementById('inventory-v2').textContent='الأكواد الجديدة: '+(c.unused||0)+' | الإجمالي: '+d.total;
+ document.getElementById('used-summary').textContent='المستخدمة: '+(c.used||0)+' | المحاولات: '+(c.retry||0);
+ }catch(e){console.warn(e)}
+};
+loadVouchers=async function(btn,more=false){
+ if(!more)unusedOff=0;
+ try{const d=await apiLite('/api/v1/admin/vouchers/recent?kind=unused&limit=50&offset='+unusedOff);unusedOff=d.next_offset;
+ const html=d.items.map(v=>'<tr><td class="p-2 mono">'+escapeHtml(v.code)+'</td><td class="p-2">'+escapeHtml(v.label||'—')+'</td><td>'+riyal(v.value)+'</td><td>'+escapeHtml(v.country||'—')+'/'+escapeHtml(v.service||'—')+'</td><td>جديد</td><td>'+fmtDate(v.created_at)+'</td><td>—</td><td><button onclick="disableVoucher('+Number(v.id)+')" class="text-red-400">تعطيل</button></td></tr>').join('');
+ const el=document.getElementById('vouchers-tbody');if(more)el.insertAdjacentHTML('beforeend',html);else el.innerHTML=html||'<tr><td colspan="8">لا توجد أكواد جديدة</td></tr>';toggleMore('unused-more',d.has_more);
+ }catch(e){console.error(e)}
+};
+loadUsedVouchers=async function(btn,more=false){
+ if(!more)usedOff=0;
+ try{const d=await apiLite('/api/v1/admin/vouchers/recent?kind=used&limit=10&offset='+usedOff);usedOff=d.next_offset;
+ const html=d.items.map(v=>'<tr><td class="p-2 mono">'+escapeHtml(v.code)+'</td><td>'+escapeHtml(v.label||'—')+'</td><td>'+riyal(v.value)+'</td><td>'+escapeHtml(v.used_on?.country||'—')+'/'+escapeHtml(v.used_on?.service||'—')+'</td><td>مستخدم '+fmtDate(v.used_at)+'</td><td>—</td></tr>').join('');
+ const el=document.getElementById('used-tbody');if(more)el.insertAdjacentHTML('beforeend',html);else el.innerHTML=html||'<tr><td colspan="6">لا توجد أكواد مستخدمة</td></tr>';toggleMore('used-more',d.has_more);
+ }catch(e){console.error(e)}
+};
+async function loadHistoryLite(more=false){
+ if(!more)histOff=0;
+ try{const d=await apiLite('/api/v1/admin/vouchers/recent?kind=history&limit=10&offset='+histOff);histOff=d.next_offset;
+ const html=d.items.map(v=>'<div class="border-b border-slate-700 p-2"><code>'+escapeHtml(v.code)+'</code> — '+escapeHtml(arStatus[v.status]||v.status||'—')+' — '+fmtDate(v.at)+'</div>').join('');
+ const el=document.getElementById('status-history');if(more)el.insertAdjacentHTML('beforeend',html);else el.innerHTML=html||'لا يوجد سجل';toggleMore('history-more',d.has_more);
+ }catch(e){console.error(e)}
+}
+async function lookupVoucherLite(){
+ const el=document.getElementById('voucher-lookup-result'),code=document.getElementById('used-search').value.trim();if(!code){el.textContent='أدخل الكود كاملًا';return;}
+ el.textContent='جارٍ التحقق...';try{const d=await apiLite('/api/v1/admin/vouchers/lookup?code='+encodeURIComponent(code));if(!d.found){el.textContent=d.message;return;}
+ const v=d.voucher;el.innerHTML='<div class="bg-slate-900 p-3 rounded">الكود: '+escapeHtml(v.code)+' | الحالة: <b>'+escapeHtml(arStatus[v.status]||v.status)+'</b> | تاريخ الاستخدام: '+fmtDate(v.used_at)+' | المحاولات: '+Number(v.attempts||0)+'</div>';
+ }catch(e){el.textContent='تعذر التحقق حاليًا'}
+}
+loadAll=function(){loadWallet();loadVouchers();loadUsedVouchers();refreshReportV2()};
+
 setupAdminSections();
 initDashboardV2();
 loadAll();
 loadCatalog();
 loadPopular();
+loadHistoryLite();
 // Single refresh path: voucher details and lightweight dashboard share one response.
 setInterval(() => { if (!document.hidden) refreshReportV2(); }, 120000);
 setInterval(() => { if (!document.hidden) loadCatalog(true); }, 10 * 60 * 1000);
