@@ -1763,7 +1763,7 @@ async function disableVoucher(id) {
     const r = await adminFetch(`/api/v1/admin/vouchers/${id}/disable`, { method: 'POST' });
     if (r.ok) {
       toast('✅ تم تعطيل الكود', 'success');
-      await Promise.all([loadVouchers(), loadUsedVouchers(), loadDashboard()]);
+      await Promise.all([loadVouchers(), loadUsedVouchers()]);
     } else {
       const d = await r.json();
       toast('❌ ' + (d.detail || 'فشل'), 'error');
@@ -1921,28 +1921,19 @@ function showAdminPage(page){
   document.querySelectorAll('#ramzon-nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   window.scrollTo({top:0,behavior:'smooth'});
 }
-async function loadDashboard(){
-  try{
-    const r=await adminFetch('/api/v1/admin/vouchers');
-    if(!r.ok) return;
-    const d=await r.json(), all=d.vouchers||[];
-    const now=new Date();
-    const month=all.filter(v=>{
-      const date=new Date(v.used_at||v.status_updated_at||(v.status_events||[]).at(-1)?.at||v.created_at||0);
-      return dateV2(date).startsWith(currentMonthV2());
-    });
-    const stats=[
-      ['🆕 الأكواد الجديدة',all.filter(v=>v.status==='unused').length],
-      ['🛍️ الأكواد المباعة هذا الشهر',month.filter(v=>['used','retry'].includes(v.status)).length],
-      ['❌ فشل استلام الكود',month.filter(v=>v.status==='retry').length],
-      ['⏳ محجوزة مؤقتًا',all.filter(v=>v.status==='reserved').length],
-    ];
-    document.getElementById('dashboard-stats').innerHTML=stats.map(([label,n])=>`<div class="bg-slate-800 border border-slate-700 rounded-xl p-4"><div class="text-xs text-slate-400">${label}</div><div class="text-2xl font-black mt-2">${n}</div></div>`).join('');
-    const statuses={used:'مستخدم',retry:'محاولة',reserved:'محجوز مؤقتًا',unused:'جديد',expired:'منتهي',disabled:'معطل'};
-    const events=all.flatMap(v=>Array.isArray(v.status_events)&&v.status_events.length?v.status_events.map(e=>({...e,code:v.code})):(v.status!=='unused'?[{code:v.code,status:v.status,at:v.used_at||v.status_updated_at||v.created_at,attempts:v.attempts}]:[])).sort((a,b)=>new Date(b.at||0)-new Date(a.at||0));
-    document.getElementById('status-history').innerHTML=events.length?`<table class="w-full text-xs"><thead><tr><th class="p-2">الكود</th><th class="p-2">الحالة</th><th class="p-2">الخدمة والدولة</th><th class="p-2">التاريخ</th></tr></thead><tbody>${events.slice(0,500).map(v=>`<tr class="border-t border-slate-700"><td class="p-2 mono">${escapeHtml(v.code)}</td><td class="p-2">${statuses[v.status]||escapeHtml(v.status)} ${v.status==='retry'?'('+Number(v.attempts||1)+')':''}</td><td class="p-2">${escapeHtml(v.pair?.service||'غير مسجل')} — ${escapeHtml(v.pair?.country||'غير مسجل')}</td><td class="p-2">${new Date(v.at).toLocaleString('ar-SA')}</td></tr>`).join('')}</tbody></table>`:'لا توجد سجلات';
-  }catch(e){console.error(e)}
+function renderDashboardFromVouchersV2(all) {
+  const stats=[
+    ['🆕 الأكواد الجديدة',all.filter(v=>v.status==='unused').length],
+    ['🛍️ الأكواد المستخدمة',all.filter(v=>v.status==='used').length],
+    ['❌ فشل استلام الكود',all.filter(v=>v.status==='retry').length],
+    ['⏳ محجوزة مؤقتًا',all.filter(v=>v.status==='reserved').length],
+  ];
+  document.getElementById('dashboard-stats').innerHTML=stats.map(([label,n])=>`<div class="bg-slate-800 border border-slate-700 rounded-xl p-4"><div class="text-xs text-slate-400">${label}</div><div class="text-2xl font-black mt-2">${n}</div></div>`).join('');
+  const statuses={used:'مستخدم',retry:'محاولة',reserved:'محجوز مؤقتًا',unused:'جديد',expired:'منتهي',disabled:'معطل'};
+  const events=all.flatMap(v=>Array.isArray(v.status_events)&&v.status_events.length?v.status_events.map(e=>({...e,code:v.code})):[]).sort((a,b)=>new Date(b.at||0)-new Date(a.at||0));
+  document.getElementById('status-history').innerHTML=events.length?`<table class="w-full text-xs"><thead><tr><th class="p-2">الكود</th><th class="p-2">الحالة</th><th class="p-2">الخدمة والدولة</th><th class="p-2">التاريخ</th></tr></thead><tbody>${events.slice(0,200).map(v=>`<tr class="border-t border-slate-700"><td class="p-2 mono">${escapeHtml(v.code)}</td><td class="p-2">${statuses[v.status]||escapeHtml(v.status)}</td><td class="p-2">${escapeHtml(v.pair?.service||'غير مسجل')} — ${escapeHtml(v.pair?.country||'غير مسجل')}</td><td class="p-2">${v.at?new Date(v.at).toLocaleString('ar-SA'):'—'}</td></tr>`).join('')}</tbody></table>`:'لا توجد سجلات';
 }
+
 // ══════════════════════════════════════════════════════════════
 {% include 'dashboard_v2.js' %}
 setupAdminSections();
@@ -1950,9 +1941,9 @@ initDashboardV2();
 loadAll();
 loadCatalog();
 loadPopular();
-loadDashboard();
-setInterval(()=>{loadAll();loadDashboard();}, 30000);
-setInterval(() => loadCatalog(true), 5 * 60 * 1000);
+// Single refresh path: voucher details and lightweight dashboard share one response.
+setInterval(() => { if (!document.hidden) refreshReportV2(); }, 120000);
+setInterval(() => { if (!document.hidden) loadCatalog(true); }, 10 * 60 * 1000);
 </script>
 </body>
 </html>

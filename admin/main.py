@@ -437,6 +437,8 @@ def _create_vouchers_batch(
         pairs = [{"country": country, "service": service}]
 
     created: list[dict] = []
+    existing_codes = {v["code"] for v in STORE["vouchers"]}
+    next_id = max((int(v.get("id") or 0) for v in STORE["vouchers"]), default=0) + 1
     for _ in range(count):
         while True:
             code = (
@@ -444,13 +446,14 @@ def _create_vouchers_batch(
                 f"-{secrets.token_hex(2).upper()}"
                 f"-{secrets.token_hex(2).upper()}"
             )
-            if not any(v["code"] == code for v in STORE["vouchers"]):
+            if code not in existing_codes:
+                existing_codes.add(code)
                 break
 
         single = pairs[0] if len(pairs) == 1 else None
 
         v = {
-            "id": max((int(v.get("id") or 0) for v in STORE["vouchers"]), default=0) + 1,
+            "id": next_id,
             "code": code,
             "value": float(value),
             "status": "unused",
@@ -470,6 +473,7 @@ def _create_vouchers_batch(
         }
         STORE["vouchers"].append(v)
         created.append(v)
+        next_id += 1
     return created
 
 
@@ -1447,10 +1451,4 @@ async def wallet_deposit(payload: WalletDepositIn, request: Request):
     _persist_now()
     return {"ok": True}
 
-@app.get("/api/v1/admin/report-data")
-async def report_data(request: Request):
-    _check_admin(request); _refresh()
-    if await reconcile_expired(STORE, _sim5_get):
-        _persist_now()
-    return {"vouchers": STORE["vouchers"], "wallet": STORE.get("wallet_snapshots", []), "deposits": STORE.get("wallet_deposits", []), "archive": STORE.get("voucher_archive", [])}
 
