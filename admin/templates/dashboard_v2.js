@@ -435,30 +435,12 @@ generateMatrix = async function(btn) {
 
 function initDashboardV2() {
     const style=document.createElement('style');style.textContent=`.ramzon-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;width:100%}.ramzon-summary-card{min-width:0}.ramzon-summary-card small{display:block;line-height:1.6;color:#94a3b8}.ramzon-summary-card .text-xl{white-space:nowrap;margin-top:8px;font-size:1.25rem}.ramzon-chart{width:100%;overflow:hidden}.ramzon-chart svg{display:block}#country-picker button,#service-picker button{flex-wrap:wrap;min-width:0}#country-picker button small,#service-picker button small{flex-basis:100%;font-size:10px;color:#fbbf24;text-align:right}#country-picker button .truncate,#service-picker button .truncate{overflow:visible;white-space:normal;overflow-wrap:anywhere}@media(max-width:480px){.ramzon-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ramzon-summary-card .text-xl{font-size:1rem}}`;document.head.append(style);
-    navV2('products', '🛒 المنتجات', '<input type="hidden" id="product-id-v2"><div class="grid gap-3">' + [
-        ['title', 'العنوان', 'text'],
-        ['image_url', 'رابط الصورة', 'url'],
-        ['url', 'رابط الشراء في سلة', 'url'],
-        ['price', 'السعر بالريال', 'number']
-    ].map(([k, l, t]) => '<label>' + l + '<input class="w-full bg-slate-800 border p-2 rounded" id="product-' + k + '-v2" type="' + t + '"></label>').join('') + '<label><input type="checkbox" id="save-scope-v2"> حفظ إعدادات التوليد المختارة حاليًا لهذا المنتج</label><button onclick="saveProductV2()">حفظ المنتج</button></div><div id="product-list-v2" class="grid sm:grid-cols-3 gap-3"></div>');
     const used = document.getElementById('used-summary');
     used.className='mb-4';
-    used.insertAdjacentHTML('beforebegin', '<label>الشهر <input type="month" id="used-month-v2" class="bg-slate-900 p-2" onchange="renderCodesV2()"></label>');
-    document.getElementById('used-month-v2').value = currentMonthV2();
-    loadUsedVouchers = refreshReportV2;
     document.getElementById('vouchers-summary').classList.add('hidden');
     document.getElementById('vouchers-summary').insertAdjacentHTML('beforebegin', '<div id="inventory-v2" class="mb-4"></div>');
     const popular = document.querySelector('[data-ramzon-page=popular]');
-    popular.insertAdjacentHTML('afterbegin', '<div id="sales-ranking-v2" class="mb-4"></div>');
-    document.getElementById('product-image_url-v2').insertAdjacentHTML('afterend', '<input type="file" accept="image/png,image/jpeg,image/webp" id="product-file-v2">');
-    document.getElementById('product-file-v2').onchange = async e => {
-        const f = e.target.files[0];
-        if (!f) return;
-        if (f.size > 1400000 || !['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) return toast('اختر صورة PNG أو JPG أو WebP أقل من 1.4 ميجا', 'error');
-        const reader = new FileReader();
-        reader.onload = () => document.getElementById('product-image_url-v2').value = reader.result;
-        reader.readAsDataURL(f)
-    };
+    // Sales ranking report removed; manual popular editing remains.
     const ms = document.getElementById('mode-section'),
         selector = ms.querySelector('.grid');
     ms.parentElement.insertBefore(selector, ms.parentElement.querySelector('#country-picker').parentElement);
@@ -475,22 +457,12 @@ function initDashboardV2() {
     selector.insertAdjacentHTML('afterbegin', '<label class="border rounded-xl p-3"><input name="gen-mode" type="radio" value="global" onchange="onModeChange()"> كود موحد كلي</label>');
     selector.querySelector('[value=merged]').parentElement.querySelector('.text-xs').textContent = 'كود مخصص';
     selector.querySelector('[value=separate]').parentElement.remove();
-    selector.insertAdjacentHTML('beforeend', '<label class="border rounded-xl p-3"><input name="gen-mode" type="radio" value="program" onchange="onModeChange()"> كود حسب البرنامج</label><label class="border rounded-xl p-3">توليد أكواد للمنتجات<select id="generation-product-v2" class="bg-slate-900 w-full" onchange="applyProductV2()"></select></label>');
-    document.getElementById('v-label').setAttribute('list', 'names-v2');
-    document.getElementById('v-label').insertAdjacentHTML('afterend', '<datalist id="names-v2"></datalist>');
-    document.getElementById('v-label').addEventListener('change', e => {
-        const p = PRODUCTS_V2.find(p => p.title === e.target.value);
-        if (p) {
-            document.getElementById('salla-sale-price').value = p.price;
-            updateFinancialInfo()
-        }
-    });
+    selector.insertAdjacentHTML('beforeend', '<label class="border rounded-xl p-3"><input name="gen-mode" type="radio" value="program" onchange="onModeChange()"> كود حسب البرنامج</label>');
     const pricing = document.getElementById('salla-pricing-panel');
     const details = document.createElement('details');
     details.innerHTML = '<summary>تسعير سلة ورسوم بوابة الدفع</summary>';
     pricing.before(details);
     details.append(pricing);
-    document.getElementById('dashboard-stats').insertAdjacentHTML('afterend', '<p class="text-xs">أكواد حاول العملاء استخدامها ولم تصلهم رسالة التحقق.</p><button onclick="showAdminPage(\'codes\');document.getElementById(\'used-month-v2\').value=currentMonthV2();renderCodesV2()">عرض الأكواد التي فشل استلامها</button>');
     document.querySelectorAll('h2').forEach(h => {
         if (h.textContent.includes('المباعة /')) h.textContent = 'الأكواد — المستخدمة والمحاولات'
     });
@@ -507,8 +479,6 @@ function initDashboardV2() {
     };
     document.querySelector('[name=gen-mode][value=global]').checked = true;
     onModeChange();
-    productsV2();
-    refreshReportV2();
 }
 
 const baseModeV2 = onModeChange;
