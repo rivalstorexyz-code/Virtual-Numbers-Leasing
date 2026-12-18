@@ -67,7 +67,7 @@
         <div id="dashboard-stats" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
         <p class="text-xs text-amber-200">الإحصائيات هنا بحسب حالة الكوبون، ولا تمثل عمليات دفع مؤكدة في سلة دون ربط مبيعات سلة.</p>
       </section>
-      <section id="ramzon-history" class="ramzon-page space-y-4 hidden"><h2 class="text-xl font-bold">🕓 آخر 10 عمليات</h2><p class="text-xs text-slate-400">سجل حالات يبدأ تسجيل التغييرات الجديدة بعد نشر التحديث؛ البيانات القديمة تُعرض بآخر حالة متاحة فقط.</p><div id="status-history" class="bg-slate-800 rounded-xl border border-slate-700 p-4 overflow-auto"></div><button id="history-more" class="hidden bg-slate-700 p-2 rounded" onclick="loadHistoryLite(true)">تحميل 10 عمليات أخرى</button></section>
+      <section id="ramzon-history" class="ramzon-page space-y-4 hidden"><h2 class="text-xl font-bold">🕓 سجل آخر 20 عملية — خمس عمليات في كل دفعة</h2><p class="text-xs text-slate-400">سجل حالات يبدأ تسجيل التغييرات الجديدة بعد نشر التحديث؛ البيانات القديمة تُعرض بآخر حالة متاحة فقط.</p><div id="status-history" class="bg-slate-800 rounded-xl border border-slate-700 p-4 overflow-auto"></div><button id="history-more" class="hidden bg-slate-700 p-2 rounded" onclick="loadHistoryLite(true)">🔴 عرض 5 عمليات أخرى</button></section>
       <section id="ramzon-settings" class="ramzon-page space-y-3 hidden bg-slate-800 border border-slate-700 rounded-xl p-5"><h2 class="text-xl font-bold">⚙️ الإعدادات</h2><label for="exchange-factor" class="text-sm">معامل عرض الدولار بالريال</label><div class="flex gap-2 items-center"><input type="number" id="exchange-factor" min="0.01" max="100" step="0.01" value="3.95" class="bg-slate-900 text-white p-2 rounded-lg border border-slate-600 w-32"><button onclick="saveExchangeFactor()" class="bg-emerald-600 px-4 py-2 rounded-lg">حفظ</button></div><p class="text-xs text-slate-400">1 دولار = 3.95 ريال افتراضيًا. هذا معامل عرض في لوحة الإدارة، ولا يغير أسعار المورد أو قيمة الكوبون بالدولار في قاعدة البيانات.</p></section>
       <div id="ramzon-dynamic-pages" class="space-y-5"></div>
 
@@ -1916,6 +1916,8 @@ function setupAdminSections() {
   document.querySelectorAll('#ramzon-nav button').forEach(b=>b.addEventListener('click',()=>showAdminPage(b.dataset.page)));
   showAdminPage('home');
 }
+let ADMIN_BOOT_READY=false;
+const ADMIN_LOADED_PAGES=new Set();
 function showAdminPage(page){
   document.querySelectorAll('.ramzon-page').forEach(el=>{
     const key=el.dataset.ramzonPage || el.id.replace('ramzon-','');
@@ -1923,6 +1925,12 @@ function showAdminPage(page){
   });
   document.querySelectorAll('#ramzon-nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   window.scrollTo({top:0,behavior:'smooth'});
+  if(ADMIN_BOOT_READY && !ADMIN_LOADED_PAGES.has(page)) {
+    ADMIN_LOADED_PAGES.add(page);
+    if(page==='warehouse') loadVouchers();
+    if(page==='codes') loadUsedVouchers();
+    if(page==='history') loadHistoryLite();
+  }
 }
 
 
@@ -1986,7 +1994,7 @@ refreshReportV2=async function(){
 };
 loadVouchers=async function(btn,more=false){
  if(!more)unusedOff=0;
- try{const d=await apiLite('/api/v1/admin/vouchers/recent?kind=unused&limit=50&offset='+unusedOff);unusedOff=d.next_offset;
+ try{const d=await apiLite('/api/v1/admin/vouchers/recent?kind=unused&limit=10&offset='+unusedOff);unusedOff=d.next_offset;
  const html=d.items.map(v=>'<tr><td class="p-2 mono">'+escapeHtml(v.code)+'</td><td class="p-2">'+escapeHtml(v.label||'—')+'</td><td>'+riyal(v.value)+'</td><td>'+escapeHtml(v.country||'—')+'/'+escapeHtml(v.service||'—')+'</td><td>جديد</td><td>'+fmtDate(v.created_at)+'</td><td>—</td><td><button onclick="disableVoucher('+Number(v.id)+')" class="text-red-400">تعطيل</button></td></tr>').join('');
  const el=document.getElementById('vouchers-tbody');if(more)el.insertAdjacentHTML('beforeend',html);else el.innerHTML=html||'<tr><td colspan="8">لا توجد أكواد جديدة</td></tr>';toggleMore('unused-more',d.has_more);
  }catch(e){console.error(e)}
@@ -2000,9 +2008,10 @@ loadUsedVouchers=async function(btn,more=false){
 };
 async function loadHistoryLite(more=false){
  if(!more)histOff=0;
- try{const d=await apiLite('/api/v1/admin/vouchers/recent?kind=history&limit=10&offset='+histOff);histOff=d.next_offset;
+  if(histOff>=20)return;
+ try{const d=await apiLite('/api/v1/admin/vouchers/recent?kind=history&limit=5&offset='+histOff);histOff=d.next_offset;
  const html=d.items.map(v=>'<div class="border-b border-slate-700 p-2"><code>'+escapeHtml(v.code)+'</code> — '+escapeHtml(arStatus[v.status]||v.status||'—')+' — '+fmtDate(v.at)+'</div>').join('');
- const el=document.getElementById('status-history');if(more)el.insertAdjacentHTML('beforeend',html);else el.innerHTML=html||'لا يوجد سجل';toggleMore('history-more',d.has_more);
+ const el=document.getElementById('status-history');if(more)el.insertAdjacentHTML('beforeend',html);else el.innerHTML=html||'لا يوجد سجل';toggleMore('history-more',d.has_more && histOff<20);
  }catch(e){console.error(e)}
 }
 async function lookupVoucherLite(){
@@ -2011,14 +2020,13 @@ async function lookupVoucherLite(){
  const v=d.voucher;el.innerHTML='<div class="bg-slate-900 p-3 rounded">الكود: '+escapeHtml(v.code)+' | الحالة: <b>'+escapeHtml(arStatus[v.status]||v.status)+'</b> | تاريخ الاستخدام: '+fmtDate(v.used_at)+' | المحاولات: '+Number(v.attempts||0)+'</div>';
  }catch(e){el.textContent='تعذر التحقق حاليًا'}
 }
-loadAll=function(){loadWallet();loadVouchers();loadUsedVouchers();refreshReportV2()};
+loadAll=function(){refreshReportV2()};
 
 setupAdminSections();
 initDashboardV2();
 setupGeneratorGate();
+ADMIN_BOOT_READY=true;
 loadAll();
-loadPopular();
-loadHistoryLite();
 // Single refresh path: voucher details and lightweight dashboard share one response.
 setInterval(() => { if (!document.hidden) refreshReportV2(); }, 120000);
 // No automatic catalog requests: only the generator start or explicit refresh loads countries/services.
