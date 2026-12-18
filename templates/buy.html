@@ -433,7 +433,7 @@
         <div class="bg-red-50 border-2 border-red-200 rounded-2xl p-8 text-center">
           <div class="text-5xl mb-4">⚠️</div>
           <h2 class="text-xl font-bold text-red-800 mb-3">تعذّر تحميل بيانات الأرقام</h2>
-          <p class="text-sm text-red-700 mb-2">{{ prices_meta.error or 'خطأ غير معروف' }}</p>
+          <p class="text-sm text-red-700 mb-2">تعذّر عرض الخيارات حاليًا. حاول مجددًا.</p>
           <button onclick="refreshPrices(this)"
                   class="mt-6 bg-red-600 hover:bg-red-700 text-white font-bold px-6 py-2.5 rounded-lg text-sm transition-colors">
             🔄 إعادة المحاولة
@@ -564,7 +564,7 @@
                       data-slug="{{ c.slug }}"
                       data-code="{{ c.code }}"
                       data-country-index="{{ loop.index0 }}"
-                      class="country-btn flex items-center gap-2 p-3 rounded-xl border-2 border-slate-100 hover:border-rose-400 hover:bg-rose-50 transition-all text-right {% if loop.index > 6 %}hidden{% endif %}">
+                      class="country-btn flex items-center gap-2 p-3 rounded-xl border-2 border-slate-100 hover:border-rose-400 hover:bg-rose-50 transition-all text-right {% if loop.index > 8 %}hidden{% endif %}">
                 <span class="country-flag-slot" data-flag-code="{{ c.code }}" data-flag-value="{{ c.flag }}"><span class="country-flag-fallback">{{ c.flag }}</span></span>
                 <div class="flex-1 min-w-0">
                   <div class="text-sm font-bold text-slate-700 truncate">{{ c.name }}</div>
@@ -575,12 +575,12 @@
               {% endfor %}
             </div>
 
-            {% if countries|length > 10 %}
+            {% if countries|length > 8 %}
             <div class="text-center mt-3" id="country-more-wrap">
               <button type="button" onclick="loadMoreChoices('country')"
-                      data-preview="10"
+                      data-preview="8"
                       class="text-xs font-bold text-rose-800 border border-rose-200 hover:border-rose-400 bg-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1">
-                <span class="label">عرض المزيد ({{ countries|length - 10 }})</span>
+                <span class="label">عرض المزيد ({{ countries|length - 8 }})</span>
                 <span class="chevron">⌄</span>
               </button>
             </div>
@@ -744,6 +744,12 @@
       <!-- حاوية الأكواد والرسائل المستلمة -->
       <div id="smsCodesContainer" class="mb-3"></div>
 
+      <!-- Manual SMS check; no background polling of 5SIM. -->
+      <div id="smsManualCheck" class="mt-3 space-y-2">
+        <button type="button" id="smsCheckNowButton" onclick="requestSmsCheck()" class="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-3 rounded-xl text-sm">📩 التحقق من وصول الكود</button>
+        <p id="smsCheckCountdown" aria-live="polite" class="text-center text-xs text-slate-500">اضغط للتحقق من الرسالة. يمكنك المحاولة مجددًا بعد 25 ثانية. لا يحدث فحص تلقائي.</p>
+      </div>
+
       <!-- حالة الانتظار -->
       <div id="smsWaitingState" class="text-center py-6">
         <div class="inline-flex items-center gap-2 text-sm text-slate-500">
@@ -893,8 +899,8 @@
     });
   }
 
-  const PREVIEW_COUNT = 10;
-  const PAGE_INCREMENT = 10;
+  const PREVIEW_COUNT = 8;
+  const PAGE_INCREMENT = 8;
   const visibleLimits = { country: PREVIEW_COUNT, service: PREVIEW_COUNT };
   let COUNTRIES = [];
   try { COUNTRIES = JSON.parse(document.getElementById('countries-data').textContent || '[]'); } catch(e) {}
@@ -1018,7 +1024,7 @@
       if (toggle) {
         toggle.dataset.expanded = 'false';
         const label = toggle.querySelector('.label');
-        if (label) label.textContent = 'تحميل 10 أخرى (' + Math.max(0, COUNTRIES.length - PREVIEW_COUNT) + ' متبقية)';
+        if (label) label.textContent = 'تحميل 8 أخرى (' + Math.max(0, COUNTRIES.length - PREVIEW_COUNT) + ' متبقية)';
       }
     }
     resetChoicePage('country');
@@ -1081,7 +1087,7 @@
         if (toggle) {
           toggle.dataset.expanded='false';
           const label = toggle.querySelector('.label');
-          if (label) label.textContent = 'تحميل 10 أخرى (' + Math.max(0, allowedCountryIndex-PREVIEW_COUNT) + ' متبقية)';
+          if (label) label.textContent = 'تحميل 8 أخرى (' + Math.max(0, allowedCountryIndex-PREVIEW_COUNT) + ' متبقية)';
         }
       }
       document.querySelectorAll('[data-popular-item]').forEach(b => {
@@ -1222,7 +1228,7 @@
     });
     if (sorted.length > PREVIEW_COUNT) {
       moreWrap.classList.remove('hidden');
-      moreWrap.innerHTML = `<button type="button" onclick="loadMoreChoices('service')" class="text-xs font-bold text-rose-800 border border-rose-200 hover:border-rose-400 bg-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1"><span class="label">تحميل 10 أخرى (${sorted.length-PREVIEW_COUNT} متبقية)</span> <span class="chevron">⌄</span></button>`;
+      moreWrap.innerHTML = `<button type="button" onclick="loadMoreChoices('service')" class="text-xs font-bold text-rose-800 border border-rose-200 hover:border-rose-400 bg-white px-4 py-2 rounded-lg transition-colors inline-flex items-center gap-1"><span class="label">تحميل 8 أخرى (${sorted.length-PREVIEW_COUNT} متبقية)</span> <span class="chevron">⌄</span></button>`;
     }
     if (!term.trim()) resetChoicePage('service');
     filterServices(term);
@@ -1245,7 +1251,7 @@
     if (wrap) {
       wrap.classList.toggle('hidden', buttons.length <= limit);
       const label = wrap.querySelector('.label');
-      if (label) label.textContent = 'تحميل 10 أخرى (' + Math.max(0,buttons.length-limit) + ' متبقية)';
+      if (label) label.textContent = 'تحميل 8 أخرى (' + Math.max(0,buttons.length-limit) + ' متبقية)';
     }
   }
   function resetChoicePage(kind) {
@@ -1473,7 +1479,9 @@
   let smsDeadline = null;
   let smsCodeReceived = false;
   let smsReceivedCodes = [];
-  let smsPollingInterval = null;
+  let smsCheckCooldownTimer = null;
+  const SMS_CHECK_COOLDOWN_MS = 25000;
+  let smsNextCheckAt = 0;
   let smsPollingBusy = false;
   let smsApiUnavailableNotified = false;
   let orderVerificationCompleted = false;
@@ -1583,6 +1591,7 @@
     orderVerificationCompleted = false;
 
     if (resetSession) {
+      smsNextCheckAt = 0;
       smsApiUnavailableNotified = false;
       smsCodeReceived = false;
       smsReceivedCodes = [];
@@ -1613,7 +1622,7 @@
       }, 1000);
     }
 
-    startSmsPolling();
+    updateManualSmsCheckUi();
     setFloatingOrderButtonVisible(true);
     openModal('smsCodeModal');
   }
@@ -1638,6 +1647,7 @@
   function onSmsTimeout() {
     if (!smsCodeReceived) {
       document.getElementById('smsWaitingState').classList.add('hidden');
+      cleanupSmsModal();
       const container = document.getElementById('smsCodesContainer');
       container.innerHTML = `
         <div class="text-center py-4">
@@ -1703,13 +1713,41 @@
       // Transient connectivity errors will retry on next poll.
     } finally {
       smsPollingBusy = false;
+      updateManualSmsCheckUi();
     }
   }
 
-  function startSmsPolling() {
-    if (smsPollingInterval) clearInterval(smsPollingInterval);
-    fetchSmsStatus();
-    smsPollingInterval = setInterval(fetchSmsStatus, 8000);
+  // A check is initiated only by the customer, never by an interval.
+  // The cooldown is a UI guard against accidental repeated requests.
+  function updateManualSmsCheckUi() {
+    const button = document.getElementById('smsCheckNowButton');
+    const note = document.getElementById('smsCheckCountdown');
+    if (!button || !note) return;
+    const canCheck = Boolean(CURRENT_ORDER?.id) && !orderVerificationCompleted &&
+      smsSecondsLeft > 0 && !smsPollingBusy;
+    const remaining = Math.ceil(Math.max(0, smsNextCheckAt - Date.now()) / 1000);
+    button.disabled = !canCheck || remaining > 0;
+    button.classList.toggle('opacity-50', button.disabled);
+    button.textContent = smsPollingBusy ? '⏳ جارٍ التحقق...' :
+      remaining > 0 ? '🔒 تحقق مجددًا بعد ' + remaining + ' ثانية' : '📩 التحقق من وصول الكود';
+    note.textContent = remaining > 0 ?
+      'تم التحقق. بإمكانك الضغط مجددًا بعد ' + remaining + ' ثانية. لن نفحص الرسائل تلقائيًا.' :
+      'اضغط للتحقق من وصول الرسالة. الفحص يدوي، ويمكنك المحاولة كل 25 ثانية.';
+    if (remaining === 0 && smsCheckCooldownTimer) {
+      clearInterval(smsCheckCooldownTimer);
+      smsCheckCooldownTimer = null;
+    }
+  }
+
+  async function requestSmsCheck() {
+    if (!CURRENT_ORDER?.id || orderVerificationCompleted || smsPollingBusy || smsSecondsLeft <= 0 ||
+        Date.now() < smsNextCheckAt) return;
+    smsNextCheckAt = Date.now() + SMS_CHECK_COOLDOWN_MS;
+    if (smsCheckCooldownTimer) clearInterval(smsCheckCooldownTimer);
+    smsCheckCooldownTimer = setInterval(updateManualSmsCheckUi, 1000);
+    updateManualSmsCheckUi();
+    await fetchSmsStatus();
+    updateManualSmsCheckUi();
   }
 
   function addSmsCode(code, smsText = '', receivedAt = '') {
@@ -1896,7 +1934,8 @@
 
   function cleanupSmsModal() {
     if (smsTimerInterval) { clearInterval(smsTimerInterval); smsTimerInterval = null; }
-    if (smsPollingInterval) { clearInterval(smsPollingInterval); smsPollingInterval = null; }
+    if (smsCheckCooldownTimer) { clearInterval(smsCheckCooldownTimer); smsCheckCooldownTimer = null; }
+    updateManualSmsCheckUi();
   }
 
   // ══════════════════════════════════════════════════════════
@@ -1951,13 +1990,8 @@
     try { pending = JSON.parse(sessionStorage.getItem('ramzon_active_order') || 'null'); } catch (_) {}
     if (!pending?.id) return;
     try {
-      const response = await fetch(`/api/v1/orders/${encodeURIComponent(pending.id)}/check`, {credentials:'same-origin', cache:'no-store', headers: orderHeaders(pending)});
-      if (!response.ok) return;
-      const data = await response.json();
-      if (['CANCELED','CANCELLED','REFUNDED','BANNED'].includes(data.status)) {
-        sessionStorage.removeItem('ramzon_active_order'); return;
-      }
-      CURRENT_ORDER = {...pending, ...data};
+      // Preserve the active order locally; checking 5SIM is manual after restoring the page.
+      CURRENT_ORDER = pending;
       openSmsModal(CURRENT_ORDER.phone || '', { resetSession: true });
     } catch (_) { /* temporary network failure: keep session for next refresh */ }
   }
@@ -1966,8 +2000,7 @@
     installChoiceScroll('country');
     installChoiceScroll('service');
     restoreActiveOrderAfterRefresh();
-    setInterval(refreshDeliveryRates, 60000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDeliveryRates(); });
+    // Avoid full-catalog network polling on idle customer pages; availability is validated before purchase.
     document.querySelectorAll('[data-popular-item]').forEach((el,i) => el.dataset.popularIndex = i);
     hydrateServiceIcons(document);
     hydrateCountryFlags();
