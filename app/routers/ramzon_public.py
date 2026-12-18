@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-from app.config import TEMPLATES_DIR
+from app.config import TEMPLATES_DIR, HIDE_PRICES_FROM_CUSTOMERS
 from app.core.storage import STORE, refresh, persist_now
 from voucher_lifecycle import reconcile_expired
 from app.services.sim5 import sim5_get
@@ -35,7 +35,9 @@ async def public_products():
             continue
         if any(mentions_supplier(p.get(key)) for key in ("title", "description", "url")):
             continue
-        product = {key: p.get(key) for key in ("id", "title", "description", "price", "image_url", "url")}
+        product = {key: p.get(key) for key in ("id", "title", "description", "image_url", "url")}
+        if not HIDE_PRICES_FROM_CUSTOMERS:
+            product["price"] = p.get("price")
         if mentions_supplier(product["image_url"]):
             product["image_url"] = None
         products.append(product)

@@ -494,7 +494,9 @@ async def cancel_order(order_id: int, request: Request):
     if order.get("status") in {"CANCELED", "CANCELLED"}:
         _release_voucher_after_supplier_cancel(order)
         persist_now()
-        return {"ok": True, "status": order["status"], "refund": 0.0, "already_canceled": True}
+        return {"ok": True, "status": order["status"],
+                **({} if HIDE_PRICES_FROM_CUSTOMERS else {"refund": 0.0}),
+                "already_canceled": True}
 
     # 🔒 إصلاح حرج: منع الاسترداد المزدوج
     # الكود القديم كان يسترد المبلغ في كل استدعاء، مما يسمح باستنزاف الرصيد
@@ -514,7 +516,8 @@ async def cancel_order(order_id: int, request: Request):
     # 🔒 إصلاح: علم refunded يمنع أي استرداد لاحق حتى لو تغيرت الحالة
     if order.get("refunded"):
         persist_now()
-        return {"ok": True, "status": order["status"], "refund": 0.0}
+        return {"ok": True, "status": order["status"],
+                **({} if HIDE_PRICES_FROM_CUSTOMERS else {"refund": 0.0})}
 
     order["refunded"] = True
 
@@ -549,7 +552,8 @@ async def cancel_order(order_id: int, request: Request):
 
     persist_now()
 
-    return {"ok": True, "status": order["status"], "refund": refund}
+    return {"ok": True, "status": order["status"],
+            **({} if HIDE_PRICES_FROM_CUSTOMERS else {"refund": refund})}
 
 
 @router.post("/api/v1/orders/{order_id}/ban")

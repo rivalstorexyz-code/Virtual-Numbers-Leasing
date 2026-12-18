@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import time
 from datetime import datetime, timezone
@@ -215,6 +216,57 @@ def calculate_sale_price(fivesim_cost: float) -> float:
 
 
 # ══════════════════════════════════════════════════════════════
+# Choose the highest-SMS-success operator for the selected country/service.
+# This choice is shared by the customer catalog and the real purchase path.
+# ══════════════════════════════════════════════════════════════
+def select_best_operator(operators: dict) -> dict | None:
+    candidates: list[dict] = []
+    for op_name, info in (operators or {}).items():
+        if not isinstance(op_name, str) or not op_name.strip() or not isinstance(info, dict):
+            continue
+        try:
+            cost = float(info.get("cost", 0))
+            count = int(info.get("count", 0))
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(cost) or cost <= 0 or count <= 0:
+            continue
+
+        raw_rate = info.get("rate")
+        try:
+            rate = float(raw_rate) if raw_rate is not None and raw_rate != "" and not isinstance(raw_rate, bool) else None
+        except (TypeError, ValueError, OverflowError):
+            rate = None
+        if rate is not None and (not math.isfinite(rate) or not 0 <= rate <= 100):
+            rate = None
+
+        candidates.append({
+            "fivesim_cost": cost,
+            "cost": calculate_sale_price(cost),
+            "count": count,
+            "rate": rate,
+            "operator": op_name,
+        })
+
+    if not candidates:
+        return None
+
+    # "any" lets the supplier pick a potentially different operator; only use
+    # it when no specific operator has stock. Otherwise the displayed rate
+    # must correspond to the concrete operator requested by the purchase API.
+    concrete = [item for item in candidates if item["operator"].strip().lower() != "any"]
+    eligible = concrete or candidates
+
+    # Known rate beats unknown. Highest rate always wins regardless of price;
+    # cheapest is used only as a tie-breaker. Zero is a valid reported rate.
+    return max(eligible, key=lambda item: (
+        item["rate"] is not None,
+        item["rate"] if item["rate"] is not None else -1,
+        -item["fivesim_cost"],
+    ))
+
+
+# ══════════════════════════════════════════════════════════════
 # Build live catalog
 # ══════════════════════════════════════════════════════════════
 async def build_live_catalog(force: bool = False) -> dict:
@@ -252,24 +304,7 @@ async def build_live_catalog(force: bool = False) -> dict:
         services: list[dict] = []
 
         for product_slug, operators in country_prices.items():
-            best = None
-            for op_name, info in (operators or {}).items():
-                try:
-                    cost = float(info.get("cost", 0))
-                    count = int(info.get("count", 0))
-                    rate = float(info["rate"]) if info.get("rate") is not None else None
-                except (TypeError, ValueError):
-                    continue
-                if count <= 0 or cost <= 0:
-                    continue
-                if best is None or cost < best["fivesim_cost"]:
-                    best = {
-                        "fivesim_cost": cost,
-                        "cost": calculate_sale_price(cost),
-                        "count": count,
-                        "rate": rate,
-                        "operator": op_name,
-                    }
+            best = select_best_operator(operators)
 
             services.append({
                 "id": product_slug,

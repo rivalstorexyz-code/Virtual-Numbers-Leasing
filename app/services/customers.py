@@ -7,6 +7,7 @@ from fastapi import Request
 
 from app.config import (
     GUEST_MODE, GUEST_CUSTOMER_ID, SESSION_IDLE_TIMEOUT,
+    HIDE_PRICES_FROM_CUSTOMERS,
 )
 from app.core.storage import STORE, next_id, persist_now
 from app.services.sim5 import service_icon
@@ -168,8 +169,10 @@ async def get_my_stats(customer_id: int) -> dict:
         "my_sms": len(sms),
         "sms_today": sms_today,
         "unread_sms": sum(1 for s in sms if not s["read"]),
-        "total_spent": total_spent,
-        "spent_this_month": spent_this_month,
+        **({} if HIDE_PRICES_FROM_CUSTOMERS else {
+            "total_spent": total_spent,
+            "spent_this_month": spent_this_month,
+        }),
     }
 
 

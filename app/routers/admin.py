@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 
+from app.services.customer_privacy import normalized_delivery_rate
+
 from app.config import (
     SIM5_ENABLED,
     FIVESIM_MARKUP_PERCENT,
@@ -16,11 +18,76 @@ from app.models.schemas import (
     PopularServicesUpdate,
 )
 from app.services.access_codes import create_access_code
-from app.services.sim5 import is_country_blocked, sim5_get, Sim5Error
+from app.services.sim5 import (
+    is_country_blocked, sim5_get, Sim5Error,
+    fetch_sim5_prices, select_best_operator, mentions_supplier,
+)
 from app.services.vouchers import create_vouchers_batch
 
 
 router = APIRouter(prefix="/api/v1/admin")
+
+
+@router.get("/delivery-rate-audit")
+async def admin_delivery_rate_audit(request: Request, service: str = "whatsapp"):
+    """Read-only: compare reported rates for the three countries. Owner only.
+
+    Returns carrier rates and stock but no pricing, supplier, or API credentials.
+    A zero reported by upstream is kept as zero, never invented/estimated.
+    """
+    check_admin(request)
+    service = service.strip().lower()
+    if not service or not service.isascii() or not service.replace("-", "").isalnum() or len(service) > 48:
+        raise HTTPException(400, "اسم الخدمة غير صالح")
+
+    try:
+        raw = await fetch_sim5_prices()
+    except Sim5Error as exc:
+        raise HTTPException(503, "تعذّر فحص نسب الاستلام حاليًا") from exc
+
+    results = []
+    for country in ("england", "france", "poland"):
+        products = raw.get(country) or {}
+        rates = products.get(service) if isinstance(products, dict) else {}
+        rates = rates if isinstance(rates, dict) else {}
+        selected = select_best_operator(rates)
+        available = []
+        for operator, info in rates.items():
+            if not isinstance(operator, str) or not isinstance(info, dict):
+                continue
+            if mentions_supplier(operator) or "://" in operator:
+                continue
+            try:
+                stock = int(info.get("count") or 0)
+            except (ValueError, TypeError, OverflowError):
+                continue
+            if stock <= 0:
+                continue
+            available.append({
+                "operator": operator,
+                "stock": stock,
+                "rate": normalized_delivery_rate(info.get("rate")),
+            })
+
+        available.sort(key=lambda op: (
+            op["rate"] is None,
+            -(op["rate"] if op["rate"] is not None else -1),
+            op["operator"].lower(),
+        ))
+        known = [op for op in available if op["rate"] is not None]
+        results.append({
+            "country": country,
+            "selected_operator": (selected["operator"]
+                if selected and not mentions_supplier(selected["operator"]) else None),
+            "selected_rate": selected["rate"] if selected else None,
+            "available_operators": available,
+            "reported_rate_count": len(known),
+            "all_known_rates_zero": bool(known) and all(op["rate"] == 0 for op in known),
+            "has_missing_rates": len(available) != len(known),
+        })
+
+    return {"service": service, "countries": results}
+
 
 
 # ══════════════════════════════════════════════════════════════
