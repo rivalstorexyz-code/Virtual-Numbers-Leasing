@@ -1,0 +1,16 @@
+# Secrets, credentials and local state
+.env
+.env.*
+!.env.example
+!deploy/hetzner/.env.example
+*.pem
+*.key
+*.dump
+*.sql.gz
+*.backup
+.dev_secret_key
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+data/

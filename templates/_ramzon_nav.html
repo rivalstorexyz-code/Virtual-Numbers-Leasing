@@ -1,23 +1,27 @@
 <style>
-:root{--rn-width:235px}body{margin-right:var(--rn-width)!important}
-#rn-sidebar{position:fixed;right:0;top:0;bottom:0;width:var(--rn-width);z-index:150;background:#151923;color:#fff;box-shadow:-6px 0 24px #0002;padding:22px 14px;overflow-y:auto;font-family:system-ui,sans-serif}
-#rn-sidebar .rn-brand{font-weight:900;font-size:21px;padding:12px 10px 25px;border-bottom:1px solid #ffffff26;margin-bottom:18px}
-#rn-sidebar a{display:flex;align-items:center;gap:10px;text-decoration:none;color:#f1f5f9;padding:14px 13px;border-radius:13px;margin:6px 0;font-size:14px;font-weight:700}
-#rn-sidebar a:hover,#rn-sidebar a[aria-current="page"]{background:#951e32;color:white}
-#rn-nav-toggle{display:none;position:fixed;right:12px;top:12px;z-index:170;background:#951e32;color:#fff;border:1px solid #e7bb74;padding:9px 13px;border-radius:10px;cursor:pointer;font-size:22px}
-#rn-shade{display:none;position:fixed;inset:0;z-index:140;background:#0008}
-@media(max-width:850px){body{margin-right:0!important}#rn-nav-toggle{display:block}#rn-sidebar{transform:translateX(105%);transition:transform .2s;width:min(82vw,280px)}body.rn-open #rn-sidebar{transform:translateX(0)}body.rn-open #rn-shade{display:block}.hud-top{padding-right:55px!important}.main-area{padding-top:155px}}
-@media(min-width:851px){.hud-top{right:var(--rn-width)!important}}
+body{margin:0!important;padding-top:76px!important;padding-bottom:72px!important}
+.rn-header{position:fixed;inset:0 0 auto;z-index:45;background:#151923;border-bottom:3px solid #951e32;padding:8px 12px;box-sizing:border-box}
+.rn-links{display:flex;align-items:center;justify-content:center;gap:8px;max-width:1000px;margin:auto}
+.rn-links a{display:flex;align-items:center;justify-content:center;gap:7px;color:#f5e5c5;text-decoration:none;font:700 13px system-ui,sans-serif;padding:9px 12px;border:1px solid #ffffff25;border-radius:12px;white-space:nowrap;min-height:44px;box-sizing:border-box}
+.rn-links a:hover,.rn-links a[aria-current="page"]{background:#951e32;color:white;border-color:#e7bb74}
+.rn-links svg,.rn-help svg{width:22px;height:22px;flex-shrink:0}
+.rn-links img{width:36px;height:36px;object-fit:contain;border-radius:6px}
+.rn-links .rn-logo{padding:3px 12px}
+.rn-number{font:800 17px monospace;direction:ltr}
+.rn-help{position:fixed;bottom:16px;right:16px;z-index:55;display:flex;align-items:center;gap:7px;background:#fff;color:#166534;border:1px solid #bbdfc6;border-radius:24px;padding:9px 12px;text-decoration:none;font:700 12px system-ui,sans-serif;box-shadow:0 2px 8px #0001}
+body .main-area{padding-top:12px!important}
+@media(max-width:480px){.rn-links{gap:4px}.rn-links a{flex-direction:column;gap:3px;padding:5px 7px;font-size:10px;min-height:54px}.rn-links .rn-logo{padding:5px 8px}.rn-header{padding:6px}.rn-links img{width:30px;height:30px}.rn-help{bottom:10px;right:10px}}
+
+.rn-links .rn-logo,.rn-links .rn-logo:hover{border:0;background:transparent;padding:0 8px;box-shadow:none}
+.rn-links .rn-logo img{width:48px;height:56px;border-radius:0;object-fit:contain;clip-path:none;mix-blend-mode:normal}
+@media(max-width:480px){.rn-links .rn-logo img{width:43px;height:54px}}
 </style>
-<button id="rn-nav-toggle" type="button" aria-label="فتح القائمة" aria-expanded="false" onclick="rnToggle()">☰</button>
-<div id="rn-shade" onclick="rnToggle(false)"></div>
-<aside id="rn-sidebar" aria-label="القائمة الرئيسية">
- <div class="rn-brand">📱 رمزون SMS</div>
- <nav>
-  <a href="/buy" {% if ramzon_nav == 'home' %}aria-current="page"{% endif %}>🏠 الرئيسية</a>
-  <a href="/check-code" {% if ramzon_nav == 'check' %}aria-current="page"{% endif %}>🔎 افحص كودك</a>
-  <a href="/request-number" {% if ramzon_nav == 'products' %}aria-current="page"{% endif %}>🛒 اطلب رقمك</a>
- </nav>
- <p style="font-size:11px;color:#94a3b8;margin-top:30px;padding:8px">لا يلزم إنشاء حساب أو تسجيل الدخول.</p>
-</aside>
-<script>function rnToggle(force){const open=typeof force==='boolean'?force:!document.body.classList.contains('rn-open');document.body.classList.toggle('rn-open',open);document.getElementById('rn-nav-toggle').setAttribute('aria-expanded',String(open));}document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('rn-open'))rnToggle(false)});</script>
+<header class="rn-header"><nav class="rn-links" aria-label="القائمة الرئيسية">
+<a class="rn-logo" href="/buy" aria-label="رمزون SMS"><img src="https://cdn.salla.sa/vPmPa/GEB4GPK4bnxUKZLj4hkjmwiqm6raDvjxEb6eaTQx.jpg" alt="Rival Store" loading="eager" referrerpolicy="no-referrer" /></a>
+<a href="/buy" {% if ramzon_nav == 'home' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9"/></svg><span>الرئيسية</span></a>
+<a href="/check-code" {% if ramzon_nav == 'check' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg><span>افحص كودك</span></a>
+<a href="/request-number" {% if ramzon_nav == 'products' %}aria-current="page"{% endif %}><span class="rn-number" aria-hidden="true">5**</span><span>اطلب رقمك</span></a>
+</nav></header>
+<a class="rn-help" href="https://wa.me/966578405137" target="_blank" rel="noopener noreferrer" aria-label="واتساب للمساعدة"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.464 3.488"/>
+          </svg><span>للمساعدة</span></a>
